@@ -3,7 +3,7 @@
 All notable changes to Apollo s2t are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [0.7.1] - 2026-12-11
 
 ### Changed
 - Stop requiring Zero Data Retention on speech and rewrite requests, so models without a ZDR endpoint no longer fail with HTTP 404. Providers of those endpoints can keep the audio or the text. To require ZDR, select it in the OpenRouter privacy settings.
