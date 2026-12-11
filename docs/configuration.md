@@ -124,7 +124,9 @@ audio twice. `LIVE_CHUNK_SECONDS`, `LIVE_POLL_SECONDS` and `LIVE_JOIN_SECONDS` i
 set the part length, the look-up interval and the wait for a part that is still uploading.
 
 After a primary failure, the circuit breaker opens for 5 minutes. New recordings list the fallback
-first. Authentication, credit and other HTTP errors do not switch models, with one exception: when the
+first. A primary HTTP 404 (model or endpoint not found, for example a removed model or a model that
+your OpenRouter privacy settings exclude) also switches to the fallback and opens the breaker.
+Authentication, credit and other HTTP errors do not switch models, with one exception: when the
 fallback goes first and fails, the primary always gets its try, and the breaker closes. A reply with
 a success status but no valid JSON body counts as an incomplete response.
 Rewrite requests are not retried. Saved audio stays available for an explicit recovery.

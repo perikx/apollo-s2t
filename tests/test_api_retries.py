@@ -119,7 +119,7 @@ def test_failure_on_fallback_after_timeout_is_not_retried_again(monkeypatch, clo
     assert post.call_count == 2
 
 
-@pytest.mark.parametrize("status", [400, 401, 402, 403, 404, 408, 413])
+@pytest.mark.parametrize("status", [400, 401, 402, 403, 408, 413])
 def test_client_errors_are_never_resent(monkeypatch, clock, status):
     post = Mock(return_value=response(status, headers={"Retry-After": "1"}))
     monkeypatch.setattr(api._http, "post", post)
@@ -355,3 +355,29 @@ def test_success_status_with_a_body_that_is_not_json_is_an_incomplete_response(m
     monkeypatch.setattr(api._http, "post", Mock(return_value=broken))
     with pytest.raises(api.ResponseError):
         api.transcribe_openrouter(b"wav", {"model": "custom/stt"}, "key")
+
+
+def test_primary_not_found_switches_to_the_fallback(monkeypatch, clock):
+    post = Mock(side_effect=[response(404), response(200, {"text": "fallback"}), response(200, {"text": "next"})])
+    monkeypatch.setattr(api._http, "post", post)
+    assert api.transcribe_openrouter(b"wav", CFG, "key") == "fallback"
+    assert api._primary_down_until > 0
+    assert api.transcribe_openrouter(b"wav", CFG, "key") == "next"
+    assert models(post) == [PRIMARY, FALLBACK, FALLBACK]
+
+
+def test_primary_and_fallback_not_found_reports_the_primary_once_each(monkeypatch, clock):
+    post = Mock(side_effect=[http_error(404), http_error(400)])
+    monkeypatch.setattr(api, "_post_stt", lambda key, model, *rest: post(model))
+    with pytest.raises(requests.HTTPError) as failure:
+        api.transcribe_openrouter(b"wav", CFG, "key")
+    assert failure.value.response.status_code == 404
+    assert [call.args[0] for call in post.call_args_list] == [PRIMARY, FALLBACK]
+
+
+def test_primary_not_found_without_a_fallback_is_not_resent(monkeypatch, clock):
+    post = Mock(return_value=response(404))
+    monkeypatch.setattr(api._http, "post", post)
+    with pytest.raises(requests.HTTPError):
+        api.transcribe_openrouter(b"wav", {"model": PRIMARY, "fallback_model": ""}, "key")
+    post.assert_called_once()
