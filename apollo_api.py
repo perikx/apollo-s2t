@@ -38,6 +38,7 @@ REWRITE_ROUTES = {
     "deepseek/deepseek-v4.1-flash-1017": ("throughput", 0.1, {"enabled": False}),
 }
 REWRITE_RIVALS = {"openai/gpt-oss-120b": "deepseek/deepseek-v4.1-flash-1017"}
+PROMPT_MODE_MODELS = {"openai/gpt-oss-120b": "deepseek/deepseek-v4.1-flash-1017"}
 STT_MODELS_WITHOUT_ZDR = frozenset({"cohere/transcribe-2"})
 STT_MODELS_WITH_PHRASE_LIST = frozenset({"microsoft/mai-transcribe-2.5", "microsoft/mai-transcribe-2"})
 _pool_lock = threading.Lock()

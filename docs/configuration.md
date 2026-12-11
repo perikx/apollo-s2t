@@ -59,9 +59,10 @@ Do not force German when you want entire English passages transcribed as English
 F9 and F10 use fixed rewrite settings: temperature 0, at most 4096 output tokens, a 20-second
 timeout and Zero Data Retention endpoints only.
 
-With `openai/gpt-oss-120b`, Apollo sends each rewrite also to
+With `openai/gpt-oss-120b`, Apollo sends each F9 cleanup also to
 `deepseek/deepseek-v4.1-flash-1017` at the same time and uses the first good answer. You pay
-both requests. Both use throughput-first routing. GPT-OSS uses low reasoning, DeepSeek uses no
+both requests. F10 goes to DeepSeek only, because GPT-OSS answered a short dictation in place of
+writing a prompt. Both use throughput-first routing. GPT-OSS uses low reasoning, DeepSeek uses no
 reasoning and temperature 0.1. Any other rewrite model runs alone, with minimal reasoning and
 latency-first routing.
 Reasoning is not included in pasted output. An incomplete response falls back to the raw text.
