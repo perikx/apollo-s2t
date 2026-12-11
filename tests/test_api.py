@@ -109,6 +109,7 @@ def respond(monkeypatch, data):
     response.json.return_value = data
     post = Mock(return_value=response)
     monkeypatch.setattr(api._http, "post", post)
+    monkeypatch.setattr(api._hedge_http, "post", Mock(side_effect=requests.ConnectionError()))
     return post, response
 
 
@@ -399,3 +400,59 @@ def test_only_the_cohere_fallback_may_use_a_provider_without_zdr(monkeypatch):
     primary, fallback = [call.args[4] for call in post.call_args_list]
     assert primary == {"zdr": True, "options": {"azure": {"phraseList": {"phrases": ["PANDU"]}}}}
     assert fallback == {}
+
+
+def rewrite_race(monkeypatch, behaviour):
+    release, bodies = threading.Event(), {}
+    def post(url, key, body, timeout, post=None):
+        name = body["model"]
+        bodies[name] = body
+        action = behaviour[name]
+        if action == "slow":
+            release.wait(5)
+            action = "slow answer"
+        if isinstance(action, Exception):
+            raise action
+        return {"choices": [{"finish_reason": "stop", "message": {"content": action}}]}
+    monkeypatch.setattr(api, "_post", post)
+    return release, bodies
+
+
+OSS, DEEPSEEK = "openai/gpt-oss-120b", "deepseek/deepseek-v4.1-flash-1017"
+
+
+@pytest.mark.parametrize("slow,fast", [(OSS, DEEPSEEK), (DEEPSEEK, OSS)])
+def test_the_faster_rewrite_wins(monkeypatch, slow, fast):
+    release, bodies = rewrite_race(monkeypatch, {slow: "slow", fast: "fast answer"})
+    try:
+        assert api.smooth("raw", "instructions", SMOOTHING) == "fast answer"
+    finally:
+        release.set()
+    assert all(body["provider"] == {"sort": "throughput", "zdr": True} for body in bodies.values())
+
+
+@pytest.mark.parametrize("bad", [requests.ConnectionError(), ""])
+def test_a_failed_or_empty_rewrite_does_not_win(monkeypatch, bad):
+    rewrite_race(monkeypatch, {OSS: bad, DEEPSEEK: "good"})
+    assert api.smooth("raw", "instructions", SMOOTHING) == "good"
+
+
+def test_both_rewrites_failing_reports_the_chosen_model(monkeypatch):
+    rewrite_race(monkeypatch, {OSS: requests.Timeout("chosen"), DEEPSEEK: requests.ConnectionError("rival")})
+    with pytest.raises(requests.Timeout, match="chosen"):
+        api.smooth("raw", "instructions", SMOOTHING)
+
+
+def test_another_rewrite_model_runs_alone(monkeypatch):
+    _, bodies = rewrite_race(monkeypatch, {"openai/gpt-6-luna": "luna"})
+    assert api.smooth("raw", "instructions", dict(SMOOTHING, model="openai/gpt-6-luna")) == "luna"
+    assert list(bodies) == ["openai/gpt-6-luna"]
+
+
+def test_warm_also_opens_the_second_connection_for_a_race(monkeypatch):
+    first, second = Mock(), Mock()
+    monkeypatch.setattr(api._http, "head", first)
+    monkeypatch.setattr(api._hedge_http, "head", second)
+    api.warm(OSS)
+    first.assert_called_once()
+    second.assert_called_once()

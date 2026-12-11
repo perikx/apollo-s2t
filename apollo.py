@@ -1063,7 +1063,8 @@ class App:
                     self._record_timer.daemon = True
                     self._record_timer.start()
                 beep("start", self.beep_enabled)
-                threading.Thread(target=warm, daemon=True).start()  # open the TLS connection while the user speaks
+                threading.Thread(target=warm, args=(None if mode == "dictate" else cfg["smoothing"]["model"],),
+                                 daemon=True).start()  # open the TLS connection while the user speaks
                 self._live = _LiveParts(self, capture)  # the first parts travel during the recording
                 self._live.start()
                 log.info("Recording started (%s, %s).", mode, cfg["hotkeys"][mode].upper())

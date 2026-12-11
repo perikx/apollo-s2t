@@ -32,7 +32,12 @@ _http = requests.Session()
 _hedge_http = requests.Session()
 _http_lock = threading.Lock()
 _hedge_lock = threading.Lock()
-REWRITE_ROUTES = {"openai/gpt-oss-120b": ("throughput", "low")}
+REWRITE_DEFAULT_ROUTE = ("latency", 0, {"effort": "minimal", "exclude": True})
+REWRITE_ROUTES = {
+    "openai/gpt-oss-120b": ("throughput", 0, {"effort": "low", "exclude": True}),
+    "deepseek/deepseek-v4.1-flash-1017": ("throughput", 0.1, {"enabled": False}),
+}
+REWRITE_RIVALS = {"openai/gpt-oss-120b": "deepseek/deepseek-v4.1-flash-1017"}
 STT_MODELS_WITHOUT_ZDR = frozenset({"cohere/transcribe-2"})
 STT_MODELS_WITH_PHRASE_LIST = frozenset({"microsoft/mai-transcribe-2.5", "microsoft/mai-transcribe-2"})
 _pool_lock = threading.Lock()
@@ -100,10 +105,10 @@ def _warm_session(session, lock):
         lock.release()
 
 
-def warm():
+def warm(rewrite_model=None):
     """Open the TLS connection early; skip any session with a request in flight."""
     _warm_session(_http, _http_lock)
-    if HEDGE_SECONDS is not None:
+    if HEDGE_SECONDS is not None or rewrite_model in REWRITE_RIVALS:
         _warm_session(_hedge_http, _hedge_lock)
 
 
@@ -617,17 +622,43 @@ def transcribe_openrouter(wav_bytes, cfg, key, *, on_retry=None, on_fallback=Non
 
 
 def smooth(text, system_prompt, cfg):
-    sort, effort = REWRITE_ROUTES.get(cfg["model"], ("latency", "minimal"))
+    """Rewrite with the chosen model. A model with a rival runs beside it; the first good answer wins."""
+    model = cfg["model"]
+    rival = REWRITE_RIVALS.get(model)
+    if rival is None:
+        return _rewrite(model, text, system_prompt, cfg["api_key"])
+    results = queue.Queue()
+
+    def run(name, post):
+        try:
+            results.put((name, _rewrite(name, text, system_prompt, cfg["api_key"], post), None))
+        except Exception as exc:
+            results.put((name, None, exc))
+
+    for name, post in ((model, None), (rival, _hedge_post)):
+        threading.Thread(target=run, args=(name, post), daemon=True, name="apollo-rewrite").start()
+    errors = {}
+    while len(errors) < 2:
+        name, answer, error = results.get()
+        if answer:
+            logging.getLogger("apollo").info("Rewrite by %s.", name)
+            return answer
+        errors[name] = error or ResponseError("No valid rewrite. Keeping the original transcript.")
+    raise errors[model]
+
+
+def _rewrite(model, text, system_prompt, key, post=None):
+    sort, temperature, reasoning = REWRITE_ROUTES.get(model, REWRITE_DEFAULT_ROUTE)
     body = {
-        "model": cfg["model"],
-        "temperature": 0,
+        "model": model,
+        "temperature": temperature,
         "max_tokens": REWRITE_MAX_TOKENS,
         "provider": {"sort": sort, "zdr": True},
         "messages": [{"role": "system", "content": system_prompt},
                      {"role": "user", "content": text}],
-        "reasoning": {"effort": effort, "exclude": True},
+        "reasoning": reasoning,
     }
-    data = _post(REWRITE_URL, cfg["api_key"], body, REWRITE_TIMEOUT_SECONDS)
+    data = _post(REWRITE_URL, key, body, REWRITE_TIMEOUT_SECONDS, post)
     try:
         choice = data["choices"][0]
         if choice.get("finish_reason") not in ("stop", None):

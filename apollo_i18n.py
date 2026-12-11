@@ -204,7 +204,7 @@ CATALOG = {
     "Slow and expensive": (None, "Langsam und teuer", "慢且贵"),
     "Old and slow": (None, "Alt und langsam", "老旧且慢"),
     "Strong German, lower cost; slower than MAI": (None, "Starkes Deutsch, günstiger; langsamer als MAI", "德语强，成本更低；比 MAI 慢"),
-    "Fastest cleanup; can drop small words": (None, "Schnellste Bereinigung; lässt manchmal kleine Wörter weg", "清理最快；可能遗漏个别小词"),
+    "Races DeepSeek V4.1 Flash; the faster answer wins": (None, "Läuft parallel zu DeepSeek V4.1 Flash; die schnellere Antwort gewinnt", "与 DeepSeek V4.1 Flash 同时运行，取先返回的结果"),
     "Faithful cleanup; slower on long text": (None, "Wortgetreue Bereinigung; langsamer bei langem Text", "忠实清理；长文本较慢"),
     "Current inexpensive text editing": (None, "Aktuelle günstige Textbearbeitung", "当前低成本文本处理"),
     "Inexpensive alternative from Z.ai": (None, "Günstige Alternative von Z.ai", "Z.ai 低成本备选"),
