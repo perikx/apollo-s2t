@@ -117,8 +117,7 @@ def test_transcription_uses_documented_multipart_and_auto_language(monkeypatch):
     post, response = respond(monkeypatch, {"text": " Hallo world. "})
     assert api.transcribe_openrouter(b"wave", {}, "test-key") == "Hallo world."
     kwargs = post.call_args.kwargs
-    assert json.loads(kwargs["data"]["provider"]) == {"zdr": True}  # never route to a provider that keeps the audio
-    assert {name: value for name, value in kwargs["data"].items() if name != "provider"} == {"model": DEFAULT_STT_MODEL}
+    assert kwargs["data"] == {"model": DEFAULT_STT_MODEL}
     filename, audio, mime = kwargs["files"]["file"]
     assert (filename, audio, mime) == ("audio.wav", b"wave", "audio/wav")
     assert kwargs["timeout"] == (15, 15)  # short audio: 15 s + half the audio length
@@ -152,7 +151,7 @@ def test_rewrite_settings_are_bounded_and_latency_oriented(monkeypatch):
     assert body["model"] == DEFAULT_SMOOTHING_MODEL
     assert body["reasoning"] == {"effort": "low", "exclude": True}
     assert body["provider"]["sort"] == "throughput"
-    assert body["provider"]["zdr"] is True
+    assert "zdr" not in body["provider"]
     assert body["temperature"] == 0  # a copy edit must not sample
     assert body["max_tokens"] == 4096
     assert post.call_args.kwargs["timeout"] == (5, 20)
@@ -163,7 +162,7 @@ def test_other_rewrite_models_keep_minimal_reasoning_and_latency_routing(monkeyp
     api.smooth("raw", "instructions", dict(SMOOTHING, model="openai/gpt-6-luna"))
     body = post.call_args.kwargs["json"]
     assert body["reasoning"] == {"effort": "minimal", "exclude": True}
-    assert body["provider"] == {"sort": "latency", "zdr": True}
+    assert body["provider"] == {"sort": "latency"}
 
 
 @pytest.mark.parametrize("choice", [
@@ -392,7 +391,7 @@ def test_windows_certificate_store_is_used():
     assert ssl.SSLContext is truststore.SSLContext
 
 
-def test_only_the_cohere_fallback_may_use_a_provider_without_zdr(monkeypatch):
+def test_speech_requests_do_not_require_zero_data_retention(monkeypatch):
     response = requests.Response()
     response.status_code = 429
     post = Mock(side_effect=[requests.HTTPError(response=response), {"text": "ok"}])
@@ -400,7 +399,7 @@ def test_only_the_cohere_fallback_may_use_a_provider_without_zdr(monkeypatch):
     cfg = {"fallback_model": "cohere/transcribe-2", "vocabulary": ["PANDU"]}
     assert api.transcribe_openrouter(b"wave", cfg, "key", wait=lambda _: False) == "ok"
     primary, fallback = [call.args[4] for call in post.call_args_list]
-    assert primary == {"zdr": True, "options": {"azure": {"phraseList": {"phrases": ["PANDU"]}}}}
+    assert primary == {"options": {"azure": {"phraseList": {"phrases": ["PANDU"]}}}}
     assert fallback == {}
 
 
@@ -430,7 +429,7 @@ def test_the_faster_rewrite_wins(monkeypatch, slow, fast):
         assert api.smooth("raw", "instructions", SMOOTHING) == "fast answer"
     finally:
         release.set()
-    assert all(body["provider"] == {"sort": "throughput", "zdr": True} for body in bodies.values())
+    assert all(body["provider"] == {"sort": "throughput"} for body in bodies.values())
 
 
 @pytest.mark.parametrize("bad", [requests.ConnectionError(), ""])
