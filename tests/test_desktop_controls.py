@@ -131,3 +131,23 @@ def test_visual_envelope_follows_quiet_speech_and_pauses_without_altering_pcm():
 
 def test_visual_levels_are_empty_before_audio_arrives():
     assert apollo.Recorder(16000, 1, None).visual_levels() == ()
+
+
+def test_one_corrupt_timestamp_does_not_stop_the_cleanup(tmp_path):
+    store = RecoveryStore(tmp_path)
+    old, corrupt = entry(store), entry(store)
+    metadata_path = corrupt.path.with_suffix(".json")
+    import json
+    metadata = json.loads(metadata_path.read_text()); metadata["updated_at"] = "not-a-date"
+    metadata_path.write_text(json.dumps(metadata))
+    now = datetime.now(timezone.utc) + timedelta(minutes=16)
+    assert store.prune(now=now) == [old.id]
+    assert not old.path.exists()
+
+
+def test_config_that_cannot_be_rewritten_still_loads(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text("{}", encoding="utf-8")
+    (tmp_path / "config.json.bak").mkdir()
+    cfg, notes = read_config(path)
+    assert cfg["overlay"]["visible"] is True and any("Could not save" in note for note in notes)

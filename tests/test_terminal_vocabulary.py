@@ -118,3 +118,10 @@ def test_rejected_key_never_offers_to_continue(tmp_path, monkeypatch):
     check = Mock(side_effect=[api.KEY_REJECTED, ""])
     assert run_terminal_setup(default_config(), tmp_path / "config.json", lambda _: None, terminal=ui, check=check)
     assert not any("without a check" in line for line in output)
+
+
+def test_setup_says_when_the_login_start_could_not_be_set(tmp_path, monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    ui, output = terminal(["en", "n", "y", "y"], ["key"])
+    assert run_terminal_setup(default_config(), tmp_path / "config.json", lambda enabled: False, terminal=ui, check=lambda _: "")
+    assert any("Could not change the Windows login start" in line for line in output)

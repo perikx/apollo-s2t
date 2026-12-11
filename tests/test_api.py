@@ -382,6 +382,8 @@ def test_key_check_results():
     assert api.check_key("k", get=lambda *a, **k: _KeyResponse(200, {"data": {}})) == ""
     assert api.check_key("k", get=lambda *a, **k: _KeyResponse(401)) == api.KEY_REJECTED
     assert api.check_key("k", get=lambda *a, **k: _KeyResponse(502)) == api.UNAVAILABLE
+    for body in (["data"], "data", None, 7):
+        assert api.check_key("k", get=lambda *a, **k: _KeyResponse(200, body)) not in ("", None)
 
 
 def test_windows_certificate_store_is_used():

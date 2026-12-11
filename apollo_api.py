@@ -137,7 +137,7 @@ def check_key(key, get=requests.get):
                 return KEY_REJECTED
             response.raise_for_status()
             data = response.json()
-            if not isinstance(data.get("data"), dict): return "Schlüssel konnte nicht geprüft werden. Bitte erneut versuchen."
+            if not isinstance(data, dict) or not isinstance(data.get("data"), dict): return "Schlüssel konnte nicht geprüft werden. Bitte erneut versuchen."
             return ""
         finally: response.close()
     except requests.exceptions.SSLError:  # a subclass of ConnectionError: check it first
@@ -438,12 +438,19 @@ def _post(url, key, body, timeout, post=None):
         )
     try:
         response.raise_for_status()
-        data = response.json()
-        if not isinstance(data, dict) or "error" in data:
-            raise ResponseError("OpenRouter returned an invalid response.")
-        return data
+        return _json_object(response)
     finally:
         response.close()
+
+
+def _json_object(response):
+    try:
+        data = response.json()
+    except ValueError:
+        raise ResponseError("OpenRouter returned an invalid response.") from None
+    if not isinstance(data, dict) or "error" in data:
+        raise ResponseError("OpenRouter returned an invalid response.")
+    return data
 
 
 def _post_stt(key, model, wav_bytes, language, provider, timeout, post=None):
@@ -471,10 +478,7 @@ def _post_stt(key, model, wav_bytes, language, provider, timeout, post=None):
         )
     try:
         response.raise_for_status()
-        data = response.json()
-        if not isinstance(data, dict) or "error" in data:
-            raise ResponseError("OpenRouter returned an invalid response.")
-        return data
+        return _json_object(response)
     finally:
         response.close()
 
@@ -536,6 +540,8 @@ def transcribe_openrouter(wav_bytes, cfg, key, *, on_retry=None, on_fallback=Non
         except Exception as exc:
             if model == primary and _retryable(exc):
                 _primary_down_until = time.monotonic() + BREAKER_SECONDS
+            elif model != primary and not _retryable(exc):
+                _primary_down_until = 0.0
             raise
         finally:
             if on_attempt is not None:
@@ -589,6 +595,7 @@ def transcribe_openrouter(wav_bytes, cfg, key, *, on_retry=None, on_fallback=Non
             item = results.get()
 
     model = first
+    primary_error = None
     deadline = time.monotonic() + STT_RETRY_WINDOW_SECONDS
     for attempt in range(1, STT_MAX_ATTEMPTS + 1):
         try:
@@ -596,13 +603,16 @@ def transcribe_openrouter(wav_bytes, cfg, key, *, on_retry=None, on_fallback=Non
         except (requests.RequestException, ResponseError) as exc:
             if attempt == 1 and len(sent) > 1:
                 model = primary  # both models failed: only a 429 of the primary (the raised error) is retried
+            if model == primary:
+                primary_error = exc
+            failure = primary_error or exc
             nxt = other if attempt == 1 and other and len(sent) == 1 else model
             code = getattr(getattr(exc, "response", None), "status_code", 0)
             # A malformed reply is worth one try on the other model, never a same-model retry.
-            switchable = _retryable(exc) or (isinstance(exc, ResponseError) and nxt != model)
+            switchable = _retryable(exc) or (nxt != model and (isinstance(exc, ResponseError) or model != primary))
             if (attempt == STT_MAX_ATTEMPTS or not switchable
                     or (nxt == model and code != 429)):
-                raise
+                raise failure
             delay = 0  # a different model does not owe the old one's Retry-After
             if nxt == model:
                 delay = _retry_after(exc.response)
@@ -610,13 +620,13 @@ def transcribe_openrouter(wav_bytes, cfg, key, *, on_retry=None, on_fallback=Non
                     delay = 2 ** attempt + random.uniform(0, 0.5)
                 # Never shorten a provider's Retry-After to fit our local budget.
                 if time.monotonic() + delay > deadline:
-                    raise
+                    raise failure
             if on_retry is not None:
                 on_retry(attempt + 1, delay)
             if (wait or time.sleep)(delay):
                 raise RetryCancelled("Transcription retry cancelled; saved audio can be retried later.") from None
             if nxt == model and time.monotonic() > deadline:
-                raise
+                raise failure
             if nxt != model:
                 announce(nxt)
             model = nxt

@@ -313,3 +313,45 @@ def test_fast_primary_wins_without_fallback_notice(monkeypatch, race):
     finally:
         release.set()
     notify.assert_not_called()
+
+
+def http_error(status):
+    return requests.HTTPError(response=response(status))
+
+
+def test_both_models_failing_reports_the_retryable_primary_error(monkeypatch, clock):
+    post = Mock(side_effect=[http_error(429), http_error(404)])
+    monkeypatch.setattr(api._http, "post", post)
+    with pytest.raises(requests.HTTPError) as failure:
+        api.transcribe_openrouter(b"wav", CFG, "key")
+    assert failure.value.response.status_code == 429 and api.is_retryable(failure.value)
+    assert models(post) == [PRIMARY, FALLBACK]
+
+
+def test_broken_fallback_first_still_gives_the_primary_its_try(monkeypatch, clock):
+    post = Mock(side_effect=[http_error(429), response(200, {"text": "fallback"}), http_error(404),
+                             response(200, {"text": "primary"}), response(200, {"text": "next"})])
+    monkeypatch.setattr(api._http, "post", post)
+    assert api.transcribe_openrouter(b"wav", CFG, "key") == "fallback"
+    assert api._primary_down_until > 0
+    assert api.transcribe_openrouter(b"wav", CFG, "key") == "primary"
+    assert api._primary_down_until == 0.0
+    assert api.transcribe_openrouter(b"wav", CFG, "key") == "next"
+    assert models(post) == [PRIMARY, FALLBACK, FALLBACK, PRIMARY, PRIMARY]
+
+
+def test_success_status_with_a_body_that_is_not_json_tries_the_fallback(monkeypatch, clock):
+    broken = response(200)
+    broken._content = b"<html>gateway page</html>"
+    post = Mock(side_effect=[broken, response(200, {"text": "fallback"})])
+    monkeypatch.setattr(api._http, "post", post)
+    assert api.transcribe_openrouter(b"wav", CFG, "key") == "fallback"
+    assert models(post) == [PRIMARY, FALLBACK]
+
+
+def test_success_status_with_a_body_that_is_not_json_is_an_incomplete_response(monkeypatch, clock):
+    broken = response(200)
+    broken._content = b"<html>gateway page</html>"
+    monkeypatch.setattr(api._http, "post", Mock(return_value=broken))
+    with pytest.raises(api.ResponseError):
+        api.transcribe_openrouter(b"wav", {"model": "custom/stt"}, "key")

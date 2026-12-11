@@ -3,6 +3,30 @@
 All notable changes to Apollo s2t are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+- When both speech models fail, report the primary's error, so a primary rate limit is still retried automatically. While the fallback goes first, a fallback failure no longer stops the primary from its try, and it closes the breaker.
+- Treat a success reply whose body is not JSON as an incomplete response: try the fallback, then retry automatically. The message no longer blames the connection.
+- Decide between paste and clipboard-only for a late automatic retry when it finishes, not when it starts.
+- Keep a recording that a crash or forced stop left unfinished for a full recovery window from the next start, instead of deleting it at that start.
+- Wait up to 10 seconds at quit for the last audio to reach the disk.
+- Send a tail shorter than 0.3 seconds together with the last live part instead of dropping it.
+- Count every live part in the model statistics.
+- Save and free a recording when its save thread cannot start.
+- Keep cleaning the recovery folder when one entry has a damaged timestamp.
+- Start with the upgraded settings when `config.json` or its backup cannot be written.
+- Restore the clipboard from before the first of two quick pastes.
+- Keep what another app copies during a paste, and keep the dictation in Recovery.
+- Ignore Apollo's own Ctrl+V in the hotkey hook, so a `v` or `ctrl` hotkey cannot swallow the paste.
+- Wait with an automatic update restart while a retry is pending or an Apollo window is open.
+- Save the dragged position of the floating logo.
+- Treat profile names that differ only in letter case as the same profile. No save can overwrite another profile.
+- Keep the unsaved profile text when its save fails during a profile switch.
+- Let only the newest API key check save its key. Typing in the key field cancels a running check. Free the check button after any failure.
+- Say in setup when the Windows login start could not be changed.
+- Show no benchmark line for models without benchmark data.
+
 ## [0.7.0] - 2026-12-11
 
 ### Models

@@ -137,3 +137,22 @@ def test_waiting_dictation_survives_cache_cleanup(app, monkeypatch, desktop):
     app.cfg["recovery_cache"]["minutes"] = 0
     app.prune_recovery()
     assert backup.path.exists()
+
+
+def test_retry_that_finishes_after_the_paste_window_only_copies(app, monkeypatch, desktop):
+    t0 = time.monotonic() - apollo.AUTO_RETRY_PASTE_SECONDS + 1
+    backup = failed_dictation(app, monkeypatch, requests.Timeout(), t0=t0)
+    def slow(*args, **kwargs):
+        monkeypatch.setattr(apollo.time, "monotonic", lambda: t0 + apollo.AUTO_RETRY_PASTE_SECONDS + 5)
+        return "late text"
+    monkeypatch.setattr(apollo, "transcribe_openrouter", slow)
+    retries(desktop)[0].fire()
+    app._join_jobs()
+    assert desktop.sent == []
+    assert desktop.clip.text == "late text"
+    assert backup.metadata["state"] == "ready"
+
+
+def test_malformed_response_is_retried_automatically(app, monkeypatch, desktop):
+    failed_dictation(app, monkeypatch, apollo.ResponseError("OpenRouter returned an invalid response."))
+    assert [timer.interval for timer in retries(desktop)] == [5]

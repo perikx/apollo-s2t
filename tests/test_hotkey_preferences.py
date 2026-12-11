@@ -116,3 +116,15 @@ def test_fullscreen_keys_work_by_default(app,hooks,monkeypatch):
 def test_fullscreen_preference_is_saved(app):
     app.update_preferences({'hotkeys_in_fullscreen':False})
     assert app.cfg['hotkeys_in_fullscreen'] is False
+
+def test_apollos_own_ctrl_v_never_reaches_a_v_hotkey(app,monkeypatch):
+    callbacks=[];calls=[]
+    codes={'v':47,'ctrl':29,'f9':9,'f10':10}
+    monkeypatch.setattr(apollo,'install_key_hook',lambda callback:callbacks.append(callback) or (lambda:None))
+    monkeypatch.setattr(apollo.keyboard,'key_to_scan_codes',lambda key:(codes[key],),raising=False)
+    monkeypatch.setattr(apollo,'make_key_handler',lambda app,mode,toggle:lambda event:calls.append((mode,event.event_type)))
+    app.cfg['hotkeys']['dictate']='v'
+    app.bind_hotkeys()
+    injected=types.SimpleNamespace(scan_code=47,event_type='down',injected=True)
+    assert callbacks[0](injected) is True;drain(app);assert calls==[]
+    assert callbacks[0](event(47)) is False;drain(app);assert calls==[('dictate','down')]

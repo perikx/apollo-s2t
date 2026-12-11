@@ -223,6 +223,9 @@ def read_config(path, migrate=True):
         raise ConfigError("config.json is not valid UTF-8 JSON. Fix it or run setup.bat.") from exc
     cfg, notes = normalize_config(raw)
     if migrate and cfg != raw:
-        backup_config(path, source)
-        save_config(path, cfg)
+        try:
+            backup_config(path, source)
+            save_config(path, cfg)
+        except OSError:
+            notes = [*notes, "Could not save the upgraded config.json. Apollo runs with the upgrade and saves it with the next settings change."]
     return cfg, notes

@@ -244,7 +244,7 @@ class ModelPicker(QWidget):
         item = QListWidgetItem(info["name"]); item.setData(Qt.ItemDataRole.UserRole, model)
         item.setData(INFO, (info["name"], price, note)); item.setSizeHint(QSize(0, 44 if note else 32))
         tip = [info["name"], model or t("Off"), price, note]
-        if model in STT: tip.append(t("English WER {wer}% · {speed}x real time").format(wer=STT[model][1], speed=STT[model][2]))
+        if model in STT and STT[model][1] is not None and STT[model][2] is not None: tip.append(t("English WER {wer}% · {speed}x real time").format(wer=STT[model][1], speed=STT[model][2]))
         item.setToolTip("\n".join(filter(None, tip)))
         self.items.addItem(item)
         if model == self.selection: self.items.setCurrentItem(item)
