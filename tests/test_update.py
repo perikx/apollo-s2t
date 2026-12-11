@@ -154,3 +154,14 @@ def test_source_run_explains_why_it_cannot_replace_exe(app):
     app.request_update()
     assert "Windows app" in app.update_status
     assert not app.update_busy
+
+
+def test_restart_waits_for_pending_retries_and_open_windows_unless_requested(app):
+    app._last_activity = time.monotonic() - 200
+    app._retry_timers["a" * 32] = object()
+    assert not app._idle_for(120) and app._idle_for(0, manual=True)
+    app._retry_timers.clear()
+    app.dialog_open = True
+    assert not app._idle_for(120) and app._idle_for(0, manual=True)
+    app.dialog_open = False
+    assert app._idle_for(120)

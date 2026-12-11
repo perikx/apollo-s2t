@@ -415,3 +415,73 @@ def test_f10_never_asks_gpt_oss(app, monkeypatch, mode, chosen, used):
     run_process(app, mode)
     assert models == [used]
     assert app.cfg["smoothing"]["model"] == chosen
+
+
+def test_live_parts_count_in_the_model_stats(app, monkeypatch):
+    attempts = []
+    pcm = array("h", [500] * (16000 * 3)).tobytes()
+    app.recorder = FakeRecorder(pcm=pcm)
+    monkeypatch.setattr(apollo, "LIVE_CHUNK_SECONDS", 1)
+    monkeypatch.setattr(apollo, "LIVE_POLL_SECONDS", 0.01)
+    def transcribe(wav, cfg, key, on_attempt=None, **kwargs):
+        on_attempt("model/x", True, 0.1)
+        return "part"
+    monkeypatch.setattr(apollo, "transcribe_openrouter", transcribe)
+    monkeypatch.setattr(apollo.apollo_models, "record_attempt", lambda path, *attempt: attempts.append(attempt))
+    monkeypatch.setattr(app, "insert_text", lambda text, t0: None)
+    app.on_press("dictate")
+    assert wait_for(lambda: len(attempts) >= 1)
+    live_attempts = len(attempts)
+    app.on_release("dictate")
+    app._join_jobs(5)
+    assert live_attempts >= 1 and len(attempts) > live_attempts
+
+
+def test_short_tail_after_a_live_part_is_sent_with_that_part(app):
+    pcm = array("h", [1] * 16000 + [2] * 3200).tobytes()
+    live = SimpleNamespace(texts=["first", "second"], failed=False, sent=32000, last_part=(16000, True),
+                           stop=threading.Event(), thread=SimpleNamespace(is_alive=lambda: False))
+    parts, wav = app._live_split(live, pcm, None)
+    with wave.open(io.BytesIO(wav)) as audio:
+        sent = audio.readframes(audio.getnframes())
+    assert parts == ["first"] and sent == pcm[live.last_part[0]:]
+
+
+def test_saver_thread_that_cannot_start_still_saves_and_frees_the_recording(app, monkeypatch):
+    app.recorder = FakeRecorder()
+    real = apollo.threading.Thread
+    class NoSaver(real):
+        def start(self):
+            if self.name == "apollo-audio-save":
+                raise RuntimeError("can't start new thread")
+            super().start()
+    monkeypatch.setattr(apollo.threading, "Thread", NoSaver)
+    app.on_press("dictate")
+    backup = app._backup
+    app.on_release("dictate")
+    assert not app._busy_recordings and not app._savers
+    assert backup.metadata["state"] == "failed" and backup.path.stat().st_size > 44
+    assert [item.id for item in app.recovery_items()] == [backup.id]
+
+
+def test_quit_waits_for_the_audio_save(app):
+    saved = threading.Event()
+    saver = threading.Thread(target=lambda: (time.sleep(0.3), saved.set()), daemon=True)
+    app._savers.add(saver)
+    saver.start()
+    app.close()
+    assert saved.is_set()
+
+
+def test_recording_left_by_a_crash_gets_a_full_recovery_window(app):
+    backup = app.recovery.create(16000, 1, "dictate")
+    backup.append(bytes(32000))
+    metadata_path = backup.path.with_suffix(".json")
+    import json
+    from datetime import datetime, timedelta, timezone
+    metadata = json.loads(metadata_path.read_text())
+    metadata["created_at"] = metadata["updated_at"] = (datetime.now(timezone.utc) - timedelta(minutes=20)).isoformat()
+    metadata_path.write_text(json.dumps(metadata))
+    app.mark_interrupted()
+    assert app.prune_recovery() == []
+    assert backup.metadata["state"] == "interrupted" and backup.path.exists()

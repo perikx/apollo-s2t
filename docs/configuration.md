@@ -131,7 +131,9 @@ audio twice. `LIVE_CHUNK_SECONDS`, `LIVE_POLL_SECONDS` and `LIVE_JOIN_SECONDS` i
 set the part length, the look-up interval and the wait for a part that is still uploading.
 
 After a primary failure, the circuit breaker opens for 5 minutes. New recordings list the fallback
-first. Authentication, credit and other HTTP errors do not switch models.
+first. Authentication, credit and other HTTP errors do not switch models, with one exception: when the
+fallback goes first and fails, the primary always gets its try, and the breaker closes. A reply with
+a success status but no valid JSON body counts as an incomplete response.
 Rewrite requests are not retried. Saved audio stays available for an explicit recovery.
 Apollo logs the fallback switch and shows no balloon. Public model discovery sends no API key or audio.
 
@@ -161,6 +163,7 @@ API references: [transcription](https://openrouter.ai/docs/guides/overview/multi
 
 Select **Update now** in General settings to check GitHub and install the latest release immediately.
 This also works when automatic updates are off. Apollo waits for recording and processing to finish before it restarts.
+An automatic restart also waits while an automatic retry is pending or an Apollo window, such as Settings, is open.
 Failed automatic checks retry after one minute. Settings show failures; Debug shows the error type and HTTP status.
 
 Fixed limits: Apollo records 16,000 Hz mono audio. A recording under 0.3 seconds is not sent, but its
@@ -176,8 +179,10 @@ audio device and keyboard hooks.
 
 Each recording runs in its own job, so a second recording does not wait for the first.
 Pastes happen one at a time, in the order the results arrive. Apollo pastes the text first and saves
-the files after. Quit cancels pending work and prevents late result insertion.
-Captured audio stays in the recovery folder, including cancelled work.
+the files after. Quit cancels pending work and prevents late result insertion. Quit waits up to
+10 seconds for the last audio to reach the disk.
+Captured audio stays in the recovery folder, including cancelled work. At the next start, a recording that a
+crash or a forced stop left unfinished is marked as interrupted and gets a full recovery window from that start.
 
 ## Saved recordings and recovery
 
@@ -289,6 +294,9 @@ reads the clipboard late. Apollo runs on your own computer, so clipboard redirec
 Before it pastes, Apollo asks Windows UI Automation which control has the focus.
 
 - A text field: Apollo pastes. The old clipboard text is restored only if it has not changed in the meantime.
+  Two pastes in quick succession restore the text from before the first one.
+- If another app copies something while Apollo pastes, Apollo skips the paste, keeps that app's clipboard content,
+  plays the error tone and keeps your text in Recovery.
 - No window, the desktop, an Apollo window or another control: Apollo only copies the text and plays the ready beep. Press Ctrl+V where you want the text.
 - Unknown (for example a web page document): Apollo pastes, keeps the text on the clipboard and plays the ready beep.
 

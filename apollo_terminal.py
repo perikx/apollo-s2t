@@ -152,7 +152,9 @@ def run_terminal_setup(cfg, path, set_autostart, *, terminal=None, check=None, d
                 cfg, _ = normalize_config(cfg)
                 path = Path(path)
                 if path.exists(): backup_config(path, path.read_bytes())
-                save_config(path, cfg); set_autostart(autostart)
+                save_config(path, cfg)
+                if set_autostart(autostart) is False:
+                    ui.write("  " + ui.text("Could not change the Windows login start. Run setup again, or start Apollo by hand."))
                 break
             except OSError:
                 ui.write("  " + t("Speichern fehlgeschlagen. Bitte erneut versuchen.", language))

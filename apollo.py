@@ -56,6 +56,8 @@ UPDATE_IDLE_SECONDS = 120  # restart into a new version only after two quiet min
 # A dictation that failed on the network is sent again by itself. The last delay repeats.
 AUTO_RETRY_DELAYS = (5, 15, 30, 60, 120)
 AUTO_RETRY_WINDOW_SECONDS = 30 * 60  # then the audio waits in Recovery
+SHUTDOWN_SAVE_SECONDS = 10
+UNFINISHED_STATES = frozenset({"recording", "pending", "processing"})
 AUTO_RETRY_PASTE_SECONDS = 60  # a later result goes to the clipboard, not into the field that has focus now
 # The uplink is the slow half of a dictation, so a long recording travels to the API in parts
 # while the user is still speaking. The last part alone decides the wait after the stop.
@@ -563,6 +565,8 @@ def focused_is_editable(timeout=1.0):
 
 _CLIP_LOCK = threading.RLock()
 _CLIP_GENERATION = 0
+_PENDING_RESTORE = None
+PASTE_KEYS = ("ctrl", "v")
 
 
 def _clip_sequence():
@@ -588,10 +592,15 @@ def _owns_clipboard(token):
 
 
 def _restore_owned(previous, token, delay):
+    global _PENDING_RESTORE
     if previous is None:
         return
+    pending = _PENDING_RESTORE = (token, previous)
     def restore():
+        global _PENDING_RESTORE
         with _CLIP_LOCK:
+            if _PENDING_RESTORE is pending:
+                _PENDING_RESTORE = None
             if _owns_clipboard(token):
                 try:
                     _copy_owned(previous)
@@ -610,10 +619,13 @@ def paste_text(text, ins_cfg, keep=False):
     with _CLIP_LOCK:  # the clipboard is shared: parallel jobs paste one after another
         previous = None
         if ins_cfg.get("restore_clipboard", True) and not keep:
-            try:
-                previous = pyperclip.paste()
-            except Exception:
-                pass
+            if _PENDING_RESTORE is not None and _owns_clipboard(_PENDING_RESTORE[0]):
+                previous = _PENDING_RESTORE[1]
+            else:
+                try:
+                    previous = pyperclip.paste()
+                except Exception:
+                    pass
         token = _copy_owned(text)
         # Keep this short wait: clipboard managers and remote desktop sync can hold the clipboard
         # open right after a copy, and Ctrl+V would then paste stale text.
@@ -669,6 +681,7 @@ class _LiveParts:
     def __init__(self, app, capture):
         self.app, self.capture = app, capture
         self.sent, self.texts, self.failed = 0, [], False
+        self.last_part = None
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.run, daemon=True, name="apollo-live-stt")
 
@@ -690,11 +703,12 @@ class _LiveParts:
             part = region[:keep * channels * 2]
             try:
                 text = transcribe_openrouter(to_wav_bytes(part, rate, channels), cfg["openrouter_stt"],
-                                             api_key(cfg), wait=self.stop.wait)
+                                             api_key(cfg), wait=self.stop.wait, on_attempt=app._record_attempt)
             except Exception:
                 self.failed = True
                 self.stop.set()
                 return
+            self.last_part = (self.sent, bool(text))
             self.sent += len(part)
             if text:
                 self.texts.append(text)
@@ -722,6 +736,8 @@ class App:
         self.recovery = RecoveryStore(os.path.join(self.base_dir, "recovery"))
         self._backup = None
         self._busy_recordings = set()
+        self._savers = set()
+        self.dialog_open = False
         self._retry_timers = {}  # recording ID -> pending automatic retry
         self.stats_path = os.path.join(self.base_dir, "model_stats.json")
         self.ui_events = queue.Queue(maxsize=128)
@@ -744,12 +760,20 @@ class App:
                 callback = make_key_handler(self, mode, cfg["hotkey_mode"] == "toggle")
                 for code in codes:
                     handlers[code] = callback
+            paste_codes = set()
+            for name in PASTE_KEYS:
+                try:
+                    paste_codes.update(keyboard.key_to_scan_codes(name))
+                except Exception:
+                    log.warning("No scan code for %s; a paste key may reach the hotkey.", name)
             def guarded(event):
                 # Runs inside the Windows keyboard hook: no lock, no disk, no waiting.
                 if generation != self._key_generation:
                     return True
                 callback = handlers.get(event.scan_code)
                 if callback is None:
+                    return True
+                if getattr(event, "injected", False) and event.scan_code in paste_codes:
                     return True
                 # Apollo's own window keeps its keys (key capture), unless a recording must be stopped.
                 if not self.recording:
@@ -1018,19 +1042,37 @@ class App:
             if paste_text(text, self.cfg["insertion"], keep=True):
                 log.info("Pasted %d characters into Remote Desktop; processing %.0f ms.", len(text), (time.monotonic() - t0) * 1000)
                 return
+            if self._clipboard_taken(text):
+                return
         editable = False if get_foreground_window() in self.ui_windows else focused_is_editable()
-        if editable is True and paste_text(text, self.cfg["insertion"]):
-            log.info("Delivered %d characters; processing %.0f ms.", len(text), (time.monotonic() - t0) * 1000)
-            return
+        if editable is True:
+            if paste_text(text, self.cfg["insertion"]):
+                log.info("Delivered %d characters; processing %.0f ms.", len(text), (time.monotonic() - t0) * 1000)
+                return
+            if self._clipboard_taken(text):
+                return
         # Unknown target: paste and keep the text. No text field: only copy.
         pasted = editable is None and paste_text(text, self.cfg["insertion"], keep=True)
         if not pasted:
+            if editable is None and self._clipboard_taken(text):
+                return
             _copy_owned(text)
         beep("ready", self.beep_enabled)
         if not pasted:
             self.notify("Text copied. Press Ctrl+V in the target window.")
         log.info("%s %d characters; text kept on the clipboard; processing %.0f ms.",
                  "Pasted" if pasted else "Copied", len(text), (time.monotonic() - t0) * 1000)
+
+    def _clipboard_taken(self, text):
+        try:
+            taken = pyperclip.paste() != text
+        except Exception:
+            return False
+        if taken:
+            log.warning("Another app copied during the paste; its clipboard content stays. Text kept in recovery.")
+            self.notify("Another app changed the clipboard. Your text is in Recovery.")
+            beep("error", self.beep_enabled)
+        return taken
 
     def on_press(self, mode):
         with self._rec_lock:
@@ -1139,8 +1181,16 @@ class App:
                     log.warning("Microphone reported missing or interrupted audio; captured samples were kept.")
                     self.notify("The microphone reported an interruption. Captured audio has been kept.")
                 # Save the audio while the job already talks to the API; the job waits for it only when it ends.
-                saver = threading.Thread(target=lambda: (save_audio(), self._saved_status(backup, "processing")),
-                                         daemon=True, name="apollo-audio-save")
+                def finish_audio():
+                    try:
+                        save_audio()
+                        self._saved_status(backup, "processing")
+                    finally:
+                        with self._lock:
+                            self._savers.discard(saver)
+                saver = threading.Thread(target=finish_audio, daemon=True, name="apollo-audio-save")
+                with self._lock:
+                    self._savers.add(saver)
                 saver.start()
                 if limit_reached:
                     log.info("Recording time limit reached. Saved audio is being processed.")
@@ -1148,7 +1198,9 @@ class App:
                 self._start_job(capture, data, t0, backup, False, saver, 0, live)
             except Exception:
                 self._slots.release()
-                if saver is not None:
+                if saver is not None and saver.ident is None:
+                    saver.run()
+                elif saver is not None:
                     saver.join()
                 self._saved_status(backup, "failed", "Could not finish the recording. Check disk space and folder access; audio may be incomplete.")
                 if backup is not None:
@@ -1185,15 +1237,17 @@ class App:
                 live.thread.join(LIVE_JOIN_SECONDS)
             if live.texts and not live.failed and not live.thread.is_alive() and data is not None:
                 rest = data[live.sent:]
+                if not rest:
+                    return list(live.texts), None
                 if len(rest) < self.min_samples * self.channels * 2:
-                    return list(live.texts), None  # nothing worth a request after the last part
+                    start, gave_text = live.last_part
+                    texts = live.texts[:-1] if gave_text else list(live.texts)
+                    return texts, to_wav_bytes(data[start:], self.samplerate, self.channels)
                 return list(live.texts), to_wav_bytes(rest, self.samplerate, self.channels)
         return [], backup.path.read_bytes() if data is None else to_wav_bytes(data, self.samplerate, self.channels)
 
     def _process(self, capture, data, t0, backup, recovered=False, saver=None, attempt=0, live=None):
         mode, cfg, prompt = capture
-        # A late automatic retry must not paste into whatever field has the focus by then.
-        copy_only = recovered or (attempt > 0 and time.monotonic() - t0 > AUTO_RETRY_PASTE_SECONDS)
 
         def durable():  # call before any final state: the audio must be on disk first
             if saver is not None:
@@ -1216,7 +1270,7 @@ class App:
                 text = "" if wav is None else transcribe_openrouter(
                     wav, cfg["openrouter_stt"], api_key(cfg),
                     on_retry=on_retry, on_fallback=on_fallback, wait=self._closing.wait,
-                    on_attempt=lambda model, ok, s: apollo_models.record_attempt(self.stats_path, model, ok, s))
+                    on_attempt=self._record_attempt)
                 if parts:
                     text = " ".join(part for part in [*parts, text] if part).strip()
             if not text:
@@ -1244,7 +1298,8 @@ class App:
                         log.warning("Rewrite unavailable or incomplete; keeping raw transcript.")
             try:
                 if not self._closing.is_set():
-                    if copy_only:
+                    # A late automatic retry must not paste into whatever field has the focus by then.
+                    if recovered or (attempt > 0 and time.monotonic() - t0 > AUTO_RETRY_PASTE_SECONDS):
                         _copy_owned(text)
                         log.info("Recovered dictation copied to clipboard; press Ctrl+V to paste.")
                         self.notify("Recovered dictation copied. Press Ctrl+V where you want it.")
@@ -1292,6 +1347,19 @@ class App:
             self.notify("Dictation did not finish. Check Recovery and free disk space.")
             beep("error", self.beep_enabled)
 
+    def _record_attempt(self, model, ok, seconds):
+        apollo_models.record_attempt(self.stats_path, model, ok, seconds)
+
+    def mark_interrupted(self):
+        with self._lock:
+            busy = set(self._busy_recordings) | set(self._retry_timers)
+        for item in self.recovery.list_recordings():
+            try:
+                if item.id not in busy and item.metadata["state"] in UNFINISHED_STATES:
+                    item.update(state="interrupted", error="Apollo stopped before this recording finished. Saved audio may be incomplete.")
+            except (OSError, ValueError):
+                log.warning("Could not mark an unfinished recording as interrupted.")
+
     def start_updates(self, exe_path):
         self._update_path = exe_path
         threading.Thread(target=self._update_loop, args=(exe_path,), daemon=True, name="apollo-update").start()
@@ -1308,9 +1376,10 @@ class App:
             self.update_status = "Checking GitHub and downloading the update…"
             self._update_requested.set()
 
-    def _idle_for(self, seconds):
+    def _idle_for(self, seconds, manual=False):
         with self._lock:
             return (not self.recording and not self._threads
+                    and (manual or not (self._retry_timers or self.dialog_open))
                     and time.monotonic() - self._last_activity >= seconds)
 
     def _update_loop(self, exe_path):
@@ -1355,7 +1424,7 @@ class App:
                 self.update_busy = False
                 self.update_status = "Update installed. Apollo restarts after dictation finishes."
                 with self._rec_lock:  # no recording can start during the restart
-                    if time.monotonic() >= next_restart and self._idle_for(0 if manual_restart else UPDATE_IDLE_SECONDS):
+                    if time.monotonic() >= next_restart and self._idle_for(0 if manual_restart else UPDATE_IDLE_SECONDS, manual_restart):
                         if self._restart(exe_path):
                             return
                         self.update_status = "Update installed. Close and reopen Apollo to finish."
@@ -1399,6 +1468,11 @@ class App:
                 self._slots.release()
         # Running jobs get a moment to finish; closing blocks the paste and keeps all recovery audio.
         self._join_jobs(1)
+        with self._lock:
+            savers = list(self._savers)
+        end = time.monotonic() + SHUTDOWN_SAVE_SECONDS
+        for saver in savers:
+            saver.join(max(0, end - time.monotonic()))
 
 
 def make_key_handler(app, mode, toggle_mode, clock=time.monotonic, debounce=0.3):
@@ -1450,6 +1524,7 @@ def main():
     if "--autostart" in sys.argv:
         time.sleep(AUTOSTART_DELAY_SECONDS)
     app = App(cfg)
+    app.mark_interrupted()
     def quit_app():
         app.close()
         for remove in app._key_handles:

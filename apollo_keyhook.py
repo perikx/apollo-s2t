@@ -102,7 +102,8 @@ class KeyHook:
                 # Like the keyboard library: skip Unicode text input and the fake injected Alt.
                 if key.vkCode != VK_PACKET and key.flags & (LLKHF_INJECTED | 0x20) != LLKHF_INJECTED | 0x20:
                     event = SimpleNamespace(scan_code=key.scanCode or -key.vkCode,
-                                            event_type="down" if message in KEY_DOWN_MESSAGES else "up")
+                                            event_type="down" if message in KEY_DOWN_MESSAGES else "up",
+                                            injected=bool(key.flags & LLKHF_INJECTED))
                     if self.callback(event) is False:
                         return 1
         except Exception:

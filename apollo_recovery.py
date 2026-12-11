@@ -87,6 +87,7 @@ class RecoveryStore:
         try:
             metadata = json.loads(self._path(recording_id, ".json").read_text(encoding="utf-8"))
             datetime.fromisoformat(metadata["created_at"])
+            datetime.fromisoformat(metadata.get("updated_at", metadata["created_at"]))
             # These must exist; later code reads them without checks.
             metadata["samplerate"], metadata["channels"], metadata["state"], metadata["mode"], metadata["prompt"]
             return metadata

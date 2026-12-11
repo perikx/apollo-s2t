@@ -53,6 +53,7 @@ def desktop(monkeypatch, tmp_path):
     monkeypatch.setattr(apollo.keyboard, "send", sent.append, raising=False)
     monkeypatch.setattr(apollo, "_clip_sequence", lambda: clipboard.sequence)
     monkeypatch.setattr(apollo, "_CLIP_GENERATION", 0)
+    monkeypatch.setattr(apollo, "_PENDING_RESTORE", None)
     monkeypatch.setattr(apollo, "get_foreground_window", lambda: "window-a")
     monkeypatch.setattr(apollo, "focused_is_editable", lambda: True)  # a text field has the focus
     monkeypatch.setattr(apollo, "remote_desktop_in_front", lambda: False)

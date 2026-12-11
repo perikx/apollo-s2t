@@ -14,7 +14,7 @@ from apollo_i18n import t, set_language, LANGUAGES
 from apollo_design import (qt_app, apply_material, glyph_button, GlassMenu, Shell, label, button, vector)
 from apollo_glass import GLASS, Backdrop, dark_behind, paint_glass
 from apollo_widgets import Choice, KeyCapture, ModelCatalog, ModelField, MODES, register_window
-from apollo_api import check_key, KEY_UNUSABLE
+from apollo_api import check_key, KEY_UNUSABLE, UNAVAILABLE
 from apollo_config import api_key
 
 
@@ -222,7 +222,7 @@ class FloatingUI:
         self.root = qt_app(); apply_material(app.cfg["overlay"].get("material", "light")); self.icon = sun_icon(); self.pixmap = sun_pixmap(64); self.root.setWindowIcon(self.icon)
         self.catalog = ModelCatalog(); self.events = app.ui_events
         self.expanded = False; self.visible = app.cfg["overlay"]["visible"]
-        self.dialog = None; self.page = None; self.status = "Ready"; self.tick_count = 0
+        self.dialog = None; self.page = None; self.status = "Ready"; self.tick_count = 0; self.key_checks = 0
         self.debug_log = DebugLog(); logging.getLogger("apollo").addHandler(self.debug_log)
         self.debug_lines = deque(maxlen=300); self.debug_revision = 0
         self.last_samples = 0; self.sample_at = time.monotonic()
@@ -254,7 +254,7 @@ class FloatingUI:
         self.y = max(rect.top()+margin, min(rect.bottom()-margin, self.y))
         self.orb.move(round(self.x-self.orb.CENTER.x()), round(self.y-self.orb.CENTER.y()))
     def persist_position(self):
-        try: self.app.update_preferences({"overlay": {"visible": self.visible, "x": self.x, "y": self.y}})
+        try: self.app.update_preferences({"overlay": {"visible": self.visible, "x": round(self.x), "y": round(self.y)}})
         except (OSError, ValueError): self.status = "Position konnte nicht gespeichert werden."
     def hide(self):
         self.visible = False; self.expanded = False; self.orb.menu_animation.stop(); self.orb.menu_progress = 0.
@@ -273,6 +273,7 @@ class FloatingUI:
     def tick(self):
         if self.app._closing.is_set():
             self.detach_debug(); self.timer.stop(); self.tray.hide(); self.orb.close(); self.close_dialog(); self.root.quit(); return
+        self.app.dialog_open = self.dialog is not None
         while True:
             try: line = self.debug_log.pending.get_nowait()
             except queue.Empty: break
@@ -463,13 +464,16 @@ class FloatingUI:
             self.store_profile_text(self.profile_loaded)
         except (OSError, ValueError) as exc:
             self.result.setText(t(str(exc) if isinstance(exc, ValueError) else "Speichern fehlgeschlagen. Bitte erneut versuchen.")); self.result.setObjectName("error")
+            self.result.style().unpolish(self.result); self.result.style().polish(self.result)
+            self.profile.set_value(self.profile_loaded)
+            return
         self.profile_text.setPlainText(self.app.profile_text(name)); self.profile_text.document().setModified(False)
         self.profile_loaded = name
     def create_profile(self):
         name = self.new_profile.text().strip()
         if not name: return
         try:
-            if name in self.profile.options: raise ValueError("Dieses Profil gibt es schon.")
+            if name.casefold() in {p.casefold() for p in self.profile.options}: raise ValueError("Dieses Profil gibt es schon.")
             self.store_profile_text(self.profile.value)
             self.app.save_profile(name, PROFILE_TEMPLATE)
             self.profile.options = {p:p for p in self.app.available_profiles()}
@@ -487,10 +491,15 @@ class FloatingUI:
         if not key: return
         self.api_button.setEnabled(False); self.set_api_status("Schlüssel wird geprüft …", "muted")
         result = []
+        self.key_checks += 1; check = self.key_checks
+        def run():
+            try: result.append(check_key(key))
+            except Exception: result.append(UNAVAILABLE)
         # The check is a network call: run it off the Qt thread and poll for the answer.
-        threading.Thread(target=lambda: result.append(check_key(key)), daemon=True).start()
+        threading.Thread(target=run, daemon=True).start()
         def done():
             if not result: QTimer.singleShot(100, done); return
+            if check != self.key_checks: return
             problem = result[0]
             try:
                 if problem not in KEY_UNUSABLE:

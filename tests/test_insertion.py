@@ -112,3 +112,22 @@ def test_remote_desktop_gets_paste_and_keeps_text_without_beep(app, desktop, mon
     assert desktop.sent == ["ctrl+v"] and beeps == []
     restore_timers(desktop)
     assert desktop.clip.text == "remote words"  # Remote Desktop may fetch the clipboard late
+
+
+def test_two_quick_pastes_restore_the_clipboard_from_before_the_first(desktop):
+    desktop.clip.text = "USER"
+    assert apollo.paste_text("ONE", {"restore_clipboard": True})
+    assert apollo.paste_text("TWO", {"restore_clipboard": True})
+    for timer in desktop.timers:
+        timer.fire()
+    assert desktop.clip.text == "USER"
+
+
+def test_copy_by_another_app_during_the_paste_wait_is_kept(app, desktop, monkeypatch):
+    beeps, notices = [], []
+    monkeypatch.setattr(apollo, "beep", lambda kind, enabled: beeps.append(kind))
+    monkeypatch.setattr(app, "notify", notices.append)
+    monkeypatch.setattr(apollo.time, "sleep", lambda seconds: desktop.clip.copy("USER COPY"))
+    app.insert_text("words", time.monotonic())
+    assert desktop.sent == [] and desktop.clip.text == "USER COPY"
+    assert beeps == ["error"] and notices == ["Another app changed the clipboard. Your text is in Recovery."]
