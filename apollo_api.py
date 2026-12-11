@@ -39,7 +39,6 @@ REWRITE_ROUTES = {
 }
 REWRITE_RIVALS = {"openai/gpt-oss-120b": "deepseek/deepseek-v4.1-flash-1017"}
 PROMPT_MODE_MODELS = {"openai/gpt-oss-120b": "deepseek/deepseek-v4.1-flash-1017"}
-STT_MODELS_WITHOUT_ZDR = frozenset({"cohere/transcribe-2"})
 STT_MODELS_WITH_PHRASE_LIST = frozenset({"microsoft/mai-transcribe-2.5", "microsoft/mai-transcribe-2"})
 _pool_lock = threading.Lock()
 _extra_sessions = []
@@ -527,7 +526,7 @@ def transcribe_openrouter(wav_bytes, cfg, key, *, on_retry=None, on_fallback=Non
 
     def request(model, post=None):
         global _primary_down_until
-        provider = {} if model in STT_MODELS_WITHOUT_ZDR else {"zdr": True}
+        provider = {}
         if vocabulary and model in STT_MODELS_WITH_PHRASE_LIST:
             provider["options"] = {"azure": {"phraseList": {"phrases": vocabulary}}}
         t0, ok = time.monotonic(), False
@@ -664,7 +663,7 @@ def _rewrite(model, text, system_prompt, key, post=None):
         "model": model,
         "temperature": temperature,
         "max_tokens": REWRITE_MAX_TOKENS,
-        "provider": {"sort": sort, "zdr": True},
+        "provider": {"sort": sort},
         "messages": [{"role": "system", "content": system_prompt},
                      {"role": "user", "content": text}],
         "reasoning": reasoning,

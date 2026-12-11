@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- Stop requiring Zero Data Retention on speech and rewrite requests, so models without a ZDR endpoint no longer fail with HTTP 404. Providers of those endpoints can keep the audio or the text. To require ZDR, select it in the OpenRouter privacy settings.
+
 ### Fixed
 - When both speech models fail, report the primary's error, so a primary rate limit is still retried automatically. While the fallback goes first, a fallback failure no longer stops the primary from its try, and it closes the breaker.
 - Treat a success reply whose body is not JSON as an incomplete response: try the fallback, then retry automatically. The message no longer blames the connection.

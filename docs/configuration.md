@@ -56,8 +56,8 @@ changing models.
 mixing. Set `"de"` or `"en"` to force a single language. `auto`/`multi` normalize to empty.
 Do not force German when you want entire English passages transcribed as English.
 
-F9 and F10 use fixed rewrite settings: temperature 0, at most 4096 output tokens, a 20-second
-timeout and Zero Data Retention endpoints only.
+F9 and F10 use fixed rewrite settings: temperature 0, at most 4096 output tokens and a 20-second
+timeout.
 
 With `openai/gpt-oss-120b`, Apollo sends each F9 cleanup also to
 `deepseek/deepseek-v4.1-flash-1017` at the same time and uses the first good answer. You pay
@@ -84,25 +84,18 @@ F8 dictation does not send a cleanup request at all; it pastes the transcript as
 
 ## Zero Data Retention
 
-Apollo sends `provider.zdr: true` on every speech and rewrite request except requests to
-`cohere/transcribe-2`. OpenRouter then routes only to endpoints with a Zero Data Retention
-policy: the provider may not keep the audio or the text and may not train on it. The request
-flag combines with, and never weakens, ZDR in your OpenRouter privacy settings.
+Apollo does not require Zero Data Retention (ZDR). Speech and rewrite requests carry no
+`provider.zdr` flag, so OpenRouter can route them to every endpoint of the selected model,
+including endpoints whose provider keeps the audio or the text. This keeps all models in the
+picker usable and stops the HTTP 404 that a model without a ZDR endpoint returns under ZDR.
 
-Cohere has no ZDR endpoint. When the fallback runs, Cohere can keep that audio and its
-transcript. To prevent this, select another `openrouter_stt.fallback_model`, such as
-`nvidia/nemotron-3.5-transcribe`. If you require ZDR in your OpenRouter privacy settings,
-the Cohere fallback fails with HTTP 404.
-
-MAI-Transcribe 2.5 and GPT-OSS 120B have ZDR endpoints.
-
-ZDR limits the model choice. These models have no ZDR endpoint and fail with HTTP 404 while
-ZDR is enforced: `google/gemini-3.5-transcribe`, `openai/gpt-transcribe`, `x-ai/grok-stt-1.0`,
-`openai/gpt-4o-transcribe`, `openai/gpt-4o-mini-transcribe`, `openai/whisper-1`,
-`qwen/qwen3.8-flash` and `qwen/qwen3.7-flash`. `google/gemini-3.5-flash-lite` has Safety
-Retention endpoints only: Google does not train on them, but may keep flagged prompts for up
-to 90 days. Select **ZDR only** in your [OpenRouter privacy settings](https://openrouter.ai/settings/privacy)
-to exclude those as well; the defaults above do not need them.
+To require ZDR, select **ZDR only** in your
+[OpenRouter privacy settings](https://openrouter.ai/settings/privacy). OpenRouter then applies
+it to every request of your key. These models have no ZDR endpoint and fail with HTTP 404 while
+ZDR is required: `cohere/transcribe-2` (the default fallback), `google/gemini-3.5-transcribe`,
+`openai/gpt-transcribe`, `x-ai/grok-stt-1.0`, `openai/gpt-4o-transcribe`,
+`openai/gpt-4o-mini-transcribe`, `openai/whisper-1`, `qwen/qwen3.8-flash` and
+`qwen/qwen3.7-flash`. MAI-Transcribe 2.5 and GPT-OSS 120B have ZDR endpoints.
 
 The current endpoint list is available at
 [https://openrouter.ai/api/v1/endpoints/zdr](https://openrouter.ai/api/v1/endpoints/zdr).
