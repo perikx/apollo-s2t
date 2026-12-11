@@ -7,8 +7,10 @@ from pathlib import Path
 import tempfile
 
 CONFIG_VERSION = 2
-DEFAULT_STT_MODEL = "microsoft/mai-transcribe-2"
-DEFAULT_STT_FALLBACK = "nvidia/nemotron-3.5-transcribe"
+DEFAULT_STT_MODEL = "microsoft/mai-transcribe-2.5"
+DEFAULT_STT_FALLBACK = "cohere/transcribe-2"
+PREVIOUS_STT_MODEL = "microsoft/mai-transcribe-2"
+PREVIOUS_STT_FALLBACKS = ("nvidia/nemotron-3.5-transcribe", "microsoft/mai-transcribe-1.5")
 DEFAULT_SMOOTHING_MODEL = "openai/gpt-6-luna"
 
 DEFAULTS = {
@@ -69,11 +71,17 @@ def normalize_config(raw):
     notes = []
     cfg = _merge(DEFAULTS, raw)
     stt = cfg["openrouter_stt"]
-    if "fallback_model" not in raw.get("openrouter_stt", {}) and stt["model"] != DEFAULT_STT_MODEL:
+    supplied = raw.get("openrouter_stt", {})
+    if (supplied.get("model") == PREVIOUS_STT_MODEL
+            and supplied.get("fallback_model", PREVIOUS_STT_FALLBACKS[0]) in PREVIOUS_STT_FALLBACKS):
+        stt["model"], stt["fallback_model"] = DEFAULT_STT_MODEL, DEFAULT_STT_FALLBACK
+        notes.append("Changed the speech models to MAI-Transcribe 2.5 with Cohere Transcribe 2 as fallback. "
+                     "Cohere has no Zero Data Retention endpoint.")
+    if "fallback_model" not in supplied and stt["model"] != DEFAULT_STT_MODEL:
         stt["fallback_model"] = None
-    if stt["fallback_model"] == "microsoft/mai-transcribe-1.5" and stt["model"] == DEFAULT_STT_MODEL:
+    if stt["fallback_model"] in PREVIOUS_STT_FALLBACKS[1:] and stt["model"] == DEFAULT_STT_MODEL:
         stt["fallback_model"] = DEFAULT_STT_FALLBACK
-        notes.append("Changed the fallback model to NVIDIA Nemotron 3.5 (another vendor, strong German, lower cost).")
+        notes.append("Changed the fallback model to Cohere Transcribe 2 (another vendor). Cohere has no Zero Data Retention endpoint.")
     cfg["config_version"] = CONFIG_VERSION
     validate_config(cfg)
     return cfg, notes

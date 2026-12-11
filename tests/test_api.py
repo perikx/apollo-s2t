@@ -379,3 +379,15 @@ def test_windows_certificate_store_is_used():
     import ssl
     import truststore
     assert ssl.SSLContext is truststore.SSLContext
+
+
+def test_only_the_cohere_fallback_may_use_a_provider_without_zdr(monkeypatch):
+    response = requests.Response()
+    response.status_code = 429
+    post = Mock(side_effect=[requests.HTTPError(response=response), {"text": "ok"}])
+    monkeypatch.setattr(api, "_post_stt", post)
+    cfg = {"fallback_model": "cohere/transcribe-2", "vocabulary": ["PANDU"]}
+    assert api.transcribe_openrouter(b"wave", cfg, "key", wait=lambda _: False) == "ok"
+    primary, fallback = [call.args[4] for call in post.call_args_list]
+    assert primary == {"zdr": True, "options": {"azure": {"phraseList": {"phrases": ["PANDU"]}}}}
+    assert fallback == {}

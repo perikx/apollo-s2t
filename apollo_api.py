@@ -32,6 +32,8 @@ _http = requests.Session()
 _hedge_http = requests.Session()
 _http_lock = threading.Lock()
 _hedge_lock = threading.Lock()
+STT_MODELS_WITHOUT_ZDR = frozenset({"cohere/transcribe-2"})
+STT_MODELS_WITH_PHRASE_LIST = frozenset({"microsoft/mai-transcribe-2.5", "microsoft/mai-transcribe-2"})
 _pool_lock = threading.Lock()
 _extra_sessions = []
 STT_URL = "https://openrouter.ai/api/v1/audio/transcriptions"
@@ -514,11 +516,8 @@ def transcribe_openrouter(wav_bytes, cfg, key, *, on_retry=None, on_fallback=Non
 
     def request(model, post=None):
         global _primary_down_until
-        # ZDR only: providers may not keep the audio or the transcript.
-        provider = {"zdr": True}
-        # Only the documented MAI 2 Azure integration is enabled. Keep unsupported
-        # models usable; never turn the list into transcript replacements.
-        if vocabulary and model == "microsoft/mai-transcribe-2":
+        provider = {} if model in STT_MODELS_WITHOUT_ZDR else {"zdr": True}
+        if vocabulary and model in STT_MODELS_WITH_PHRASE_LIST:
             provider["options"] = {"azure": {"phraseList": {"phrases": vocabulary}}}
         t0, ok = time.monotonic(), False
         try:

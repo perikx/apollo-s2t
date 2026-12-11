@@ -13,10 +13,10 @@ may still contain them. Apollo ignores such keys and removes them at the next sa
 
 ## Models and one API key
 
-The default speech model is `microsoft/mai-transcribe-2`; the rewrite model is
+The default speech model is `microsoft/mai-transcribe-2.5`; the rewrite model is
 `openai/gpt-6-luna`. Change `openrouter_stt.model` and `smoothing.model`
 to pin other compatible OpenRouter models. `openrouter_stt.fallback_model` selects
-the fallback model. The default is `nvidia/nemotron-3.5-transcribe`, which comes from another vendor than
+the fallback model. The default is `cohere/transcribe-2`, which comes from another vendor than
 MAI, so one vendor outage does not stop dictation. Use `null` to disable the fallback.
 The two model IDs must differ. A custom primary without a fallback keeps no fallback. Transcription uses the dedicated
 `/audio/transcriptions` endpoint, not the chat endpoint. A chat/audio-capable model
@@ -33,12 +33,10 @@ When OpenRouter rejects the key during a dictation (HTTP 401), Apollo opens this
 
 Model selection checked **2026-11-12**:
 
-- [MAI-Transcribe-2](https://openrouter.ai/microsoft/mai-transcribe-2) was released on
-  September 3, 2026 and supports 60 languages, including German, English and code-switching.
-  [Microsoft's announcement](https://microsoft.ai/news/mai-transcribe-2-is-the-fastest-most-accurate-and-cheapest-speech-recognition-model-in-the-world/)
-  describes the successor's accuracy and latency improvements over prior models.
-- [Nemotron 3.5 Transcribe](https://openrouter.ai/nvidia/nemotron-3.5-transcribe) is the
-  default fallback. NVIDIA reports strong German accuracy, and it costs less than Scribe v2.
+- [MAI-Transcribe 2.5](https://openrouter.ai/microsoft/mai-transcribe-2.5) is the default speech
+  model (checked 2026-12-11). It is the successor to MAI-Transcribe 2.
+- [Cohere Transcribe 2](https://openrouter.ai/cohere/transcribe-2) is the default fallback
+  (checked 2026-12-11). It has no Zero Data Retention endpoint.
 - [GPT-6 Luna](https://openrouter.ai/openai/gpt-6-luna) is the default rewrite model. In
   Apollo's tests it removed self-corrections more faithfully than Gemini 3.5 Flash Lite,
   at similar latency and lower output cost.
@@ -79,16 +77,17 @@ F8 dictation does not send a cleanup request at all; it pastes the transcript as
 
 ## Zero Data Retention
 
-Apollo sends `provider.zdr: true` on every speech and rewrite request, so OpenRouter routes
-only to endpoints with a Zero Data Retention policy: the provider may not keep the audio or
-the text and may not train on it. The request flag combines with, and never weakens, ZDR in
-your OpenRouter privacy settings.
+Apollo sends `provider.zdr: true` on every speech and rewrite request except requests to
+`cohere/transcribe-2`. OpenRouter then routes only to endpoints with a Zero Data Retention
+policy: the provider may not keep the audio or the text and may not train on it. The request
+flag combines with, and never weakens, ZDR in your OpenRouter privacy settings.
 
-All three defaults keep working, because each has a ZDR endpoint: MAI-Transcribe-2 has Azure
-only, Nemotron 3.5 has PrimeIntellect and DeepInfra, GPT-6 Luna has Azure only. Measured on
-2026-11-24: one minute of audio took 1.6 s through MAI-2 and 2.2 s through Nemotron, and a
-1300-character cleanup took 1.7 s through Luna against 0.9 s on the non-ZDR route OpenRouter
-picked before ZDR was required. Azure rate limited one of the MAI-2 runs with HTTP 429.
+Cohere has no ZDR endpoint. When the fallback runs, Cohere can keep that audio and its
+transcript. To prevent this, select another `openrouter_stt.fallback_model`, such as
+`nvidia/nemotron-3.5-transcribe`. If you require ZDR in your OpenRouter privacy settings,
+the Cohere fallback fails with HTTP 404.
+
+MAI-Transcribe 2.5 and GPT-6 Luna have Azure ZDR endpoints.
 
 ZDR limits the model choice. These models have no ZDR endpoint and fail with HTTP 404 while
 ZDR is enforced: `google/gemini-3.5-transcribe`, `openai/gpt-transcribe`, `x-ai/grok-stt-1.0`,
@@ -321,7 +320,9 @@ writes the cleaned file. Invalid JSON is never overwritten automatically. Keep b
 Apollo drops keys that it no longer uses, for example `stt_engine`, `insertion.mode`,
 `smoothing.temperature`, `max_record_seconds` or `autostart_delay_seconds`. The built-in values
 apply instead. Your models, keys, hotkeys and profiles survive. A fallback of
-`microsoft/mai-transcribe-1.5` with the MAI-2 primary changes to `nvidia/nemotron-3.5-transcribe`.
+`microsoft/mai-transcribe-1.5` with the current primary changes to `cohere/transcribe-2`. A saved
+`microsoft/mai-transcribe-2` primary with a Nemotron 3.5 or MAI 1.5 fallback changes to the
+current defaults.
 
 ## Personal vocabulary
 
@@ -330,12 +331,12 @@ Settings → Personal vocabulary stores up to 100 explicit phrases in
 Use the exact spelling, such as `PANDU`. This small list needs no database,
 background service or automatic learning. It is empty by default.
 
-For MAI-Transcribe 2, Apollo sends the list with the audio through the documented
+For MAI-Transcribe 2.5 and 2, Apollo sends the list with the audio through the documented
 OpenRouter option `provider.options.azure.phraseList.phrases`. This biases speech
 recognition; it does not guarantee the spelling, train a personal model or replace
 words after transcription. Other models, including the fallback, currently
 receive no vocabulary options because their exact integration has not been verified.
-See [OpenRouter's MAI-2 integration](https://openrouter.ai/microsoft/mai-transcribe-2).
+See [OpenRouter's MAI-Transcribe 2.5 page](https://openrouter.ai/microsoft/mai-transcribe-2.5).
 
 ## Terminal onboarding
 

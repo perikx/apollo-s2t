@@ -9,8 +9,8 @@
   "hotkey_mode": "toggle",
   "hotkeys_in_fullscreen": true,
   "openrouter_stt": {
-    "model": "microsoft/mai-transcribe-2",
-    "fallback_model": "nvidia/nemotron-3.5-transcribe",
+    "model": "microsoft/mai-transcribe-2.5",
+    "fallback_model": "cohere/transcribe-2",
     "language": "",
     "vocabulary": []
   },

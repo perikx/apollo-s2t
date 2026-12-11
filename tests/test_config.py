@@ -29,8 +29,8 @@ def test_removed_keys_are_dropped_and_custom_settings_survive():
 
 def test_defaults_use_the_tested_models():
     cfg = default_config()
-    assert cfg["openrouter_stt"]["model"] == "microsoft/mai-transcribe-2"
-    assert cfg["openrouter_stt"]["fallback_model"] == "nvidia/nemotron-3.5-transcribe"
+    assert cfg["openrouter_stt"]["model"] == "microsoft/mai-transcribe-2.5"
+    assert cfg["openrouter_stt"]["fallback_model"] == "cohere/transcribe-2"
     assert cfg["smoothing"]["model"] == "openai/gpt-6-luna"
 
 
@@ -47,8 +47,29 @@ def test_version_two_can_explicitly_pin_old_model():
 
 def test_same_vendor_fallback_migrates_to_other_vendor():
     cfg, notes = normalize_config({"config_version": 2, "openrouter_stt": {"fallback_model": "microsoft/mai-transcribe-1.5"}})
-    assert cfg["openrouter_stt"]["fallback_model"] == "nvidia/nemotron-3.5-transcribe" and notes
+    assert cfg["openrouter_stt"]["fallback_model"] == "cohere/transcribe-2" and notes
     assert normalize_config(cfg) == (cfg, [])
+
+
+@pytest.mark.parametrize("saved", [
+    {"model": "microsoft/mai-transcribe-2"},
+    {"model": "microsoft/mai-transcribe-2", "fallback_model": "nvidia/nemotron-3.5-transcribe"},
+    {"model": "microsoft/mai-transcribe-2", "fallback_model": "microsoft/mai-transcribe-1.5"},
+])
+def test_previous_default_models_upgrade(saved):
+    cfg, notes = normalize_config({"config_version": 2, "openrouter_stt": saved})
+    assert (cfg["openrouter_stt"]["model"], cfg["openrouter_stt"]["fallback_model"]) == (
+        "microsoft/mai-transcribe-2.5", "cohere/transcribe-2")
+    assert len(notes) == 1 and "Zero Data Retention" in notes[0]
+    assert normalize_config(cfg) == (cfg, [])
+
+
+@pytest.mark.parametrize("fallback", ["openai/whisper-1", None])
+def test_previous_default_primary_with_own_fallback_is_kept(fallback):
+    saved = {"model": "microsoft/mai-transcribe-2", "fallback_model": fallback}
+    cfg, notes = normalize_config({"config_version": 2, "openrouter_stt": saved})
+    assert (cfg["openrouter_stt"]["model"], cfg["openrouter_stt"]["fallback_model"]) == (saved["model"], fallback)
+    assert notes == []
 
 
 def test_other_fallback_choices_are_kept():

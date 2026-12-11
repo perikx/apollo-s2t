@@ -17,8 +17,10 @@ from apollo_i18n import t
 # speed (audio seconds per processing second), USD per 1000 audio minutes, reason.
 # A live model missing here is "unrated" and is shown only under "Show all".
 STT = {
-    "microsoft/mai-transcribe-2": ("best", 2.0, 337, 1.67, "Most accurate and fastest; can be rate limited"),
-    "elevenlabs/scribe-v2": ("best", 2.2, 82, 3.67, "Top accuracy, different vendor: best fallback"),
+    "microsoft/mai-transcribe-2.5": ("best", 1.95, 333, 1.67, "Accurate and fast; can be rate limited"),
+    "cohere/transcribe-2": ("best", None, None, 1.50, "Default fallback, different vendor; no Zero Data Retention"),
+    "microsoft/mai-transcribe-2": ("best", 2.0, 337, 1.67, "Previous MAI model"),
+    "elevenlabs/scribe-v2": ("best", 2.2, 82, 3.67, "Top accuracy, different vendor"),
     "google/gemini-3.5-transcribe": ("best", 2.6, 91, 5.00, "Accurate, different vendor"),
     "microsoft/mai-transcribe-1.5": ("good", 2.4, 84, 6.00, "Accurate; same vendor as MAI 2"),
     "mistralai/voxtral-small-24b-2507-stt": ("good", 2.8, 66, 4.00, "Accurate, slower"),

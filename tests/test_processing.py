@@ -183,7 +183,7 @@ def test_per_recording_context_snapshots(app, monkeypatch, tmp_path):
         release.set()
         app._join_jobs()
         app.close()
-    assert seen == ["microsoft/mai-transcribe-2", "custom/new"]
+    assert seen == ["microsoft/mai-transcribe-2.5", "custom/new"]
     assert sorted(delivered) == ["1:first", "2:second"]  # jobs run in parallel and paste when done
 
 

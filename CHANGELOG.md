@@ -3,6 +3,16 @@
 All notable changes to Apollo s2t are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Models
+- Use `microsoft/mai-transcribe-2.5` as the default speech model and `cohere/transcribe-2` as the default fallback.
+- Move a saved pair of the previous defaults to the new pair. Other model choices stay.
+- Send the personal vocabulary to MAI-Transcribe 2.5 as well.
+
+### Privacy
+- Cohere has no Zero Data Retention endpoint, so requests to `cohere/transcribe-2` do not require one. Cohere can keep the audio and the transcript of a fallback recording. All other requests stay ZDR-only.
+
 ## [0.6.0] - 2026-11-26
 
 ### Performance
