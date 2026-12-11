@@ -7,12 +7,17 @@ from pathlib import Path
 import tempfile
 
 CONFIG_VERSION = 2
-DEFAULT_STT_MODEL = "microsoft/mai-transcribe-2"
-DEFAULT_STT_FALLBACK = "nvidia/nemotron-3.5-transcribe"
-DEFAULT_SMOOTHING_MODEL = "openai/gpt-6-luna"
+MODEL_DEFAULTS_REVISION = 2
+DEFAULT_STT_MODEL = "microsoft/mai-transcribe-2.5"
+DEFAULT_STT_FALLBACK = "cohere/transcribe-2"
+PREVIOUS_STT_MODEL = "microsoft/mai-transcribe-2"
+PREVIOUS_STT_FALLBACKS = ("nvidia/nemotron-3.5-transcribe", "microsoft/mai-transcribe-1.5")
+DEFAULT_SMOOTHING_MODEL = "openai/gpt-oss-120b"
+PREVIOUS_SMOOTHING_MODEL = "openai/gpt-6-luna"
 
 DEFAULTS = {
     "config_version": CONFIG_VERSION,
+    "model_defaults": MODEL_DEFAULTS_REVISION,
     "ui_language": "en",
     "hotkeys": {"dictate": "f8", "polish": "f9", "prompt": "f10"},
     "hotkey_mode": "toggle",
@@ -69,12 +74,23 @@ def normalize_config(raw):
     notes = []
     cfg = _merge(DEFAULTS, raw)
     stt = cfg["openrouter_stt"]
-    if "fallback_model" not in raw.get("openrouter_stt", {}) and stt["model"] != DEFAULT_STT_MODEL:
+    supplied = raw.get("openrouter_stt", {})
+    upgrade_models = raw.get("model_defaults") != MODEL_DEFAULTS_REVISION
+    if (upgrade_models and supplied.get("model") == PREVIOUS_STT_MODEL
+            and supplied.get("fallback_model", PREVIOUS_STT_FALLBACKS[0]) in PREVIOUS_STT_FALLBACKS):
+        stt["model"], stt["fallback_model"] = DEFAULT_STT_MODEL, DEFAULT_STT_FALLBACK
+        notes.append("Changed the speech models to MAI-Transcribe 2.5 with Cohere Transcribe 2 as fallback. "
+                     "Cohere has no Zero Data Retention endpoint.")
+    if "fallback_model" not in supplied and stt["model"] != DEFAULT_STT_MODEL:
         stt["fallback_model"] = None
-    if stt["fallback_model"] == "microsoft/mai-transcribe-1.5" and stt["model"] == DEFAULT_STT_MODEL:
+    if upgrade_models and stt["fallback_model"] in PREVIOUS_STT_FALLBACKS[1:] and stt["model"] == DEFAULT_STT_MODEL:
         stt["fallback_model"] = DEFAULT_STT_FALLBACK
-        notes.append("Changed the fallback model to NVIDIA Nemotron 3.5 (another vendor, strong German, lower cost).")
+        notes.append("Changed the fallback model to Cohere Transcribe 2 (another vendor). Cohere has no Zero Data Retention endpoint.")
+    if upgrade_models and raw.get("smoothing", {}).get("model") == PREVIOUS_SMOOTHING_MODEL:
+        cfg["smoothing"]["model"] = DEFAULT_SMOOTHING_MODEL
+        notes.append("Changed the rewrite model to GPT-OSS 120B (faster).")
     cfg["config_version"] = CONFIG_VERSION
+    cfg["model_defaults"] = MODEL_DEFAULTS_REVISION
     validate_config(cfg)
     return cfg, notes
 

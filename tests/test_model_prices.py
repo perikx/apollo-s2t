@@ -20,7 +20,7 @@ def fake_get(models, calls=None):
 def test_ranking_is_ordered_by_tier_and_text_list_is_current():
     tiers = [row[0] for row in STT.values()]
     assert tiers == sorted(tiers, key=list(BADGES).index)
-    assert next(iter(STT)) == 'microsoft/mai-transcribe-2'
+    assert list(STT)[:2] == ['microsoft/mai-transcribe-2.5', 'cohere/transcribe-2']
     assert 'deepseek/deepseek-v4-flash-20260731' not in TEXT
     assert curated('text')['qwen/qwen3.8-flash'] == ('', 'Current inexpensive text editing')
     assert curated('transcription')['google/chirp-3'][0] == 'avoid'
@@ -64,7 +64,7 @@ def test_price_text_is_translated():
 def test_note_joins_badge_stats_and_reason(tmp_path):
     apollo_i18n.set_language('en')
     ranked = curated('transcription')
-    assert model_note('microsoft/mai-transcribe-2', ranked, None) == 'Best · Most accurate and fastest; can be rate limited'
+    assert model_note('microsoft/mai-transcribe-2', ranked, None) == 'Best · Previous MAI model'
     assert model_note('brand/new', ranked, None) == ''
     stat = {'ok': 47, 'fail': 3, 'median_s': 1.84}
     assert model_note('brand/new', ranked, stat) == 'You: 94% ok · 1.8 s'

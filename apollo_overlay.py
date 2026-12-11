@@ -427,8 +427,8 @@ class FloatingUI:
         self.vocabulary.setAccessibleName(t("Persönliches Wörterbuch")); self.vocabulary.setFixedHeight(72)
         self.vocabulary.setPlaceholderText("PANDU\nOpenRouter")
         words.addWidget(self.vocabulary)
-        self.vocabulary.setToolTip(t("Ein Begriff pro Zeile · maximal 100. MAI-Transcribe 2 erhält diese Begriffe mit dem Audio als Erkennungshilfe. Andere Modelle verwenden sie derzeit nicht."))
-        words.addWidget(label("Ein Begriff pro Zeile · mit Audio an MAI 2 gesendet", "muted", True))
+        self.vocabulary.setToolTip(t("Ein Begriff pro Zeile · maximal 100. MAI-Transcribe 2 und 2.5 erhalten diese Begriffe mit dem Audio als Erkennungshilfe. Andere Modelle verwenden sie derzeit nicht."))
+        words.addWidget(label("Ein Begriff pro Zeile · mit Audio an MAI gesendet", "muted", True))
         layout.addStretch()
         layout = section()  # prompt
         output = self.group(layout, "Ausgabesprache")

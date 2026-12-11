@@ -183,7 +183,7 @@ def test_per_recording_context_snapshots(app, monkeypatch, tmp_path):
         release.set()
         app._join_jobs()
         app.close()
-    assert seen == ["microsoft/mai-transcribe-2", "custom/new"]
+    assert seen == ["microsoft/mai-transcribe-2.5", "custom/new"]
     assert sorted(delivered) == ["1:first", "2:second"]  # jobs run in parallel and paste when done
 
 
@@ -399,3 +399,19 @@ def test_failed_part_falls_back_to_the_whole_recording(app, monkeypatch):
     app._join_jobs(5)
     assert delivered == ["whole recording"]  # the failed part is not stitched into the text
     assert sent[-1] == pcm  # the fallback sends the recording once, whole
+
+
+@pytest.mark.parametrize("mode,chosen,used", [
+    ("polish", "openai/gpt-oss-120b", "openai/gpt-oss-120b"),
+    ("prompt", "openai/gpt-oss-120b", "deepseek/deepseek-v4.1-flash-1017"),
+    ("prompt", "openai/gpt-6-luna", "openai/gpt-6-luna"),
+])
+def test_f10_never_asks_gpt_oss(app, monkeypatch, mode, chosen, used):
+    models = []
+    monkeypatch.setattr(apollo, "transcribe_openrouter", lambda *args, **kwargs: "raw")
+    monkeypatch.setattr(apollo, "smooth", lambda text, prompt, cfg: models.append(cfg["model"]) or "edited")
+    monkeypatch.setattr(app, "insert_text", lambda text, t0: None)
+    app.cfg["smoothing"]["model"] = chosen
+    run_process(app, mode)
+    assert models == [used]
+    assert app.cfg["smoothing"]["model"] == chosen

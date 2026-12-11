@@ -1,5 +1,6 @@
 {
   "config_version": 2,
+  "model_defaults": 2,
   "ui_language": "en",
   "hotkeys": {
     "dictate": "f8",
@@ -9,14 +10,14 @@
   "hotkey_mode": "toggle",
   "hotkeys_in_fullscreen": true,
   "openrouter_stt": {
-    "model": "microsoft/mai-transcribe-2",
-    "fallback_model": "nvidia/nemotron-3.5-transcribe",
+    "model": "microsoft/mai-transcribe-2.5",
+    "fallback_model": "cohere/transcribe-2",
     "language": "",
     "vocabulary": []
   },
   "smoothing": {
     "api_key": "",
-    "model": "openai/gpt-6-luna"
+    "model": "openai/gpt-oss-120b"
   },
   "prompt_profiles": {
     "active": "default",

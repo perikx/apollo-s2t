@@ -29,9 +29,9 @@ def test_removed_keys_are_dropped_and_custom_settings_survive():
 
 def test_defaults_use_the_tested_models():
     cfg = default_config()
-    assert cfg["openrouter_stt"]["model"] == "microsoft/mai-transcribe-2"
-    assert cfg["openrouter_stt"]["fallback_model"] == "nvidia/nemotron-3.5-transcribe"
-    assert cfg["smoothing"]["model"] == "openai/gpt-6-luna"
+    assert cfg["openrouter_stt"]["model"] == "microsoft/mai-transcribe-2.5"
+    assert cfg["openrouter_stt"]["fallback_model"] == "cohere/transcribe-2"
+    assert cfg["smoothing"]["model"] == "openai/gpt-oss-120b"
 
 
 def test_custom_models_not_overwritten():
@@ -47,8 +47,29 @@ def test_version_two_can_explicitly_pin_old_model():
 
 def test_same_vendor_fallback_migrates_to_other_vendor():
     cfg, notes = normalize_config({"config_version": 2, "openrouter_stt": {"fallback_model": "microsoft/mai-transcribe-1.5"}})
-    assert cfg["openrouter_stt"]["fallback_model"] == "nvidia/nemotron-3.5-transcribe" and notes
+    assert cfg["openrouter_stt"]["fallback_model"] == "cohere/transcribe-2" and notes
     assert normalize_config(cfg) == (cfg, [])
+
+
+@pytest.mark.parametrize("saved", [
+    {"model": "microsoft/mai-transcribe-2"},
+    {"model": "microsoft/mai-transcribe-2", "fallback_model": "nvidia/nemotron-3.5-transcribe"},
+    {"model": "microsoft/mai-transcribe-2", "fallback_model": "microsoft/mai-transcribe-1.5"},
+])
+def test_previous_default_models_upgrade(saved):
+    cfg, notes = normalize_config({"config_version": 2, "openrouter_stt": saved})
+    assert (cfg["openrouter_stt"]["model"], cfg["openrouter_stt"]["fallback_model"]) == (
+        "microsoft/mai-transcribe-2.5", "cohere/transcribe-2")
+    assert len(notes) == 1 and "Zero Data Retention" in notes[0]
+    assert normalize_config(cfg) == (cfg, [])
+
+
+@pytest.mark.parametrize("fallback", ["openai/whisper-1", None])
+def test_previous_default_primary_with_own_fallback_is_kept(fallback):
+    saved = {"model": "microsoft/mai-transcribe-2", "fallback_model": fallback}
+    cfg, notes = normalize_config({"config_version": 2, "openrouter_stt": saved})
+    assert (cfg["openrouter_stt"]["model"], cfg["openrouter_stt"]["fallback_model"]) == (saved["model"], fallback)
+    assert notes == []
 
 
 def test_other_fallback_choices_are_kept():
@@ -166,3 +187,27 @@ def test_scan_code_check_rejects_unknown_and_shared_keys():
     for keys in (["a", "c"], ["a", "none"]):
         with pytest.raises(ConfigError):
             scan_codes_of(keys, codes)
+
+
+@pytest.mark.parametrize("primary,fallback", [
+    ("microsoft/mai-transcribe-2", "nvidia/nemotron-3.5-transcribe"),
+    ("microsoft/mai-transcribe-2.5", "microsoft/mai-transcribe-1.5"),
+])
+def test_a_choice_made_after_the_upgrade_is_kept(tmp_path, primary, fallback):
+    path = tmp_path / "config.json"
+    path.write_text('{"config_version": 2, "openrouter_stt": {"model": "microsoft/mai-transcribe-2"}}')
+    cfg, notes = read_config(path)
+    assert notes
+    cfg["openrouter_stt"].update(model=primary, fallback_model=fallback)
+    saved, notes = normalize_config(cfg)
+    save_config(path, saved)
+    reloaded, later = read_config(path)
+    assert (reloaded["openrouter_stt"]["model"], reloaded["openrouter_stt"]["fallback_model"]) == (primary, fallback)
+    assert notes == later == []
+
+
+def test_previous_rewrite_default_upgrades_once():
+    cfg, notes = normalize_config({"config_version": 2, "smoothing": {"model": "openai/gpt-6-luna"}})
+    assert cfg["smoothing"]["model"] == "openai/gpt-oss-120b" and len(notes) == 1
+    cfg["smoothing"]["model"] = "openai/gpt-6-luna"
+    assert normalize_config(cfg) == (cfg, [])

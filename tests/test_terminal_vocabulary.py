@@ -56,13 +56,13 @@ def test_model_step_lists_ranked_top_three_and_keeps_current(tmp_path, monkeypat
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     cfg = default_config(); cfg["openrouter_stt"].update(model="x/current", fallback_model=None)
     def row(price=None): return {"name": "n", "price": price}
-    stt = {m: row(("audio", 1.67)) for m in ("openai/whisper-1", "microsoft/mai-transcribe-2", "elevenlabs/scribe-v2", "google/gemini-3.5-transcribe", "microsoft/mai-transcribe-1.5", "x/current", "x/unrated")}
+    stt = {m: row(("audio", 1.67)) for m in ("openai/whisper-1", "microsoft/mai-transcribe-2.5", "elevenlabs/scribe-v2", "google/gemini-3.5-transcribe", "microsoft/mai-transcribe-1.5", "x/current", "x/unrated")}
     discover = lambda kind: stt if kind == "transcription" else {cfg["smoothing"]["model"]: row()}
     ui, output = terminal(["en", "y", "", "", "", "", "", "", "none", "", "n", "y"], ["key"])
     path = tmp_path / "config.json"
     assert run_terminal_setup(cfg, path, lambda _: None, terminal=ui, check=lambda _: "", discover=discover)
     lines = [line.strip() for line in output]
-    best = "1  microsoft/mai-transcribe-2 · $1.67 / 1000 min · Best · Most accurate and fastest; can be rate limited"
+    best = "1  microsoft/mai-transcribe-2.5 · $1.67 / 1000 min · Best · Accurate and fast; can be rate limited"
     assert lines.count(best) == 2 and lines.count("4  x/current · $1.67 / 1000 min") == 1  # only the primary list has a current model
     assert not any("mai-transcribe-1.5" in line or "x/unrated" in line or "whisper-1" in line for line in lines)
     assert json.loads(path.read_text())["openrouter_stt"]["model"] == "x/current"

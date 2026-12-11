@@ -29,7 +29,7 @@ import requests
 import sounddevice as sd
 
 import apollo_models
-from apollo_api import (ResponseError, RetryCancelled, http_error_hint, is_retryable, quiet_cut, smooth,
+from apollo_api import (PROMPT_MODE_MODELS, ResponseError, RetryCancelled, http_error_hint, is_retryable, quiet_cut, smooth,
                         transcribe_openrouter, warm)
 from apollo_config import (ConfigError, api_key, default_config, normalize_config,
                            read_config, save_config, scan_codes_of)
@@ -1063,7 +1063,8 @@ class App:
                     self._record_timer.daemon = True
                     self._record_timer.start()
                 beep("start", self.beep_enabled)
-                threading.Thread(target=warm, daemon=True).start()  # open the TLS connection while the user speaks
+                threading.Thread(target=warm, args=(cfg["smoothing"]["model"] if mode == "polish" else None,),
+                                 daemon=True).start()  # open the TLS connection while the user speaks
                 self._live = _LiveParts(self, capture)  # the first parts travel during the recording
                 self._live.start()
                 log.info("Recording started (%s, %s).", mode, cfg["hotkeys"][mode].upper())
@@ -1230,6 +1231,8 @@ class App:
             if not cached and mode in ("polish", "prompt") and not self._closing.is_set():
                 try:
                     rewrite_cfg = dict(cfg["smoothing"], api_key=api_key(cfg))
+                    if mode == "prompt":
+                        rewrite_cfg["model"] = PROMPT_MODE_MODELS.get(rewrite_cfg["model"], rewrite_cfg["model"])
                     refined = smooth(text, prompt, rewrite_cfg)
                     if refined:
                         text = refined
