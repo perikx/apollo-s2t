@@ -1467,10 +1467,10 @@ class App:
                     self.recording, self.active_mode = False, None
                 self._slots.release()
         # Running jobs get a moment to finish; closing blocks the paste and keeps all recovery audio.
+        end = time.monotonic() + SHUTDOWN_SAVE_SECONDS
         self._join_jobs(1)
         with self._lock:
             savers = list(self._savers)
-        end = time.monotonic() + SHUTDOWN_SAVE_SECONDS
         for saver in savers:
             saver.join(max(0, end - time.monotonic()))
 

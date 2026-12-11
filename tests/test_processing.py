@@ -473,6 +473,23 @@ def test_quit_waits_for_the_audio_save(app):
     assert saved.is_set()
 
 
+def test_quit_wait_includes_the_job_wait(app, monkeypatch):
+    monkeypatch.setattr(apollo, "SHUTDOWN_SAVE_SECONDS", 1.5)
+    stop = threading.Event()
+    job = threading.Thread(target=stop.wait, daemon=True)
+    saver = threading.Thread(target=stop.wait, daemon=True)
+    app._threads.add(job)
+    app._savers.add(saver)
+    job.start()
+    saver.start()
+    start = time.monotonic()
+    try:
+        app.close()
+        assert time.monotonic() - start < 2.2
+    finally:
+        stop.set()
+
+
 def test_recording_left_by_a_crash_gets_a_full_recovery_window(app):
     backup = app.recovery.create(16000, 1, "dictate")
     backup.append(bytes(32000))
