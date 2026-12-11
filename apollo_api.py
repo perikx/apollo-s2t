@@ -167,8 +167,12 @@ def _retry_after(response):
     return float(value) if len(value) < 12 else math.inf
 
 
+def _status(exc):
+    return getattr(getattr(exc, "response", None), "status_code", 0)
+
+
 def _retryable(exc):
-    code = getattr(getattr(exc, "response", None), "status_code", 0)
+    code = _status(exc)
     return code == 429 or code >= 500 or isinstance(exc, (requests.Timeout, requests.ConnectionError))
 
 
@@ -537,7 +541,7 @@ def transcribe_openrouter(wav_bytes, cfg, key, *, on_retry=None, on_fallback=Non
             ok = True
             return text.strip()
         except Exception as exc:
-            if model == primary and _retryable(exc):
+            if model == primary and (_retryable(exc) or _status(exc) == 404):
                 _primary_down_until = time.monotonic() + BREAKER_SECONDS
             elif model != primary and not _retryable(exc):
                 _primary_down_until = 0.0
@@ -606,9 +610,10 @@ def transcribe_openrouter(wav_bytes, cfg, key, *, on_retry=None, on_fallback=Non
                 primary_error = exc
             failure = primary_error or exc
             nxt = other if attempt == 1 and other and len(sent) == 1 else model
-            code = getattr(getattr(exc, "response", None), "status_code", 0)
+            code = _status(exc)
             # A malformed reply is worth one try on the other model, never a same-model retry.
-            switchable = _retryable(exc) or (nxt != model and (isinstance(exc, ResponseError) or model != primary))
+            switchable = _retryable(exc) or (nxt != model and (
+                code == 404 or isinstance(exc, ResponseError) or model != primary))
             if (attempt == STT_MAX_ATTEMPTS or not switchable
                     or (nxt == model and code != 429)):
                 raise failure

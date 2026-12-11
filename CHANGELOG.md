@@ -3,6 +3,11 @@
 All notable changes to Apollo s2t are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+- Send the recording to the fallback model when the primary model answers HTTP 404, and list the fallback first for the next 5 minutes. Before, a removed or excluded primary model failed every dictation.
+
 ## [0.7.1] - 2026-12-11
 
 ### Changed
