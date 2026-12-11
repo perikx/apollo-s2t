@@ -44,7 +44,8 @@ def start(self, reload=False):
               "microsoft/mai-transcribe-1.5", "mistralai/voxtral-small-24b-2507-stt",
               "nvidia/nemotron-3.5-transcribe", "x-ai/grok-stt-1.0", "openai/whisper-1"]
     self.data = {"transcription": {m: {"name": m, "price": ("audio", apollo_models.STT[m][3])} for m in speech},
-        "text": {"openai/gpt-6-luna": {"name": "OpenAI: GPT-6 Luna", "price": ("tokens", 0.1, 0.5)},
+        "text": {"openai/gpt-oss-120b": {"name": "OpenAI: gpt-oss-120b", "price": ("tokens", 0.09, 0.36)},
+                 "openai/gpt-6-luna": {"name": "OpenAI: GPT-6 Luna", "price": ("tokens", 0.1, 0.5)},
                  "google/gemini-3.5-flash-lite": {"name": "Google: Gemini 3.5 Flash Lite", "price": ("tokens", 0.1, 0.4)}}}
     self.data["transcription"]["vendor/unranked-stt"] = {"name": "Vendor: Unranked", "price": None}
     self.changed.emit()
@@ -193,7 +194,7 @@ ui.model_fields["primary"].choose(); ui.model_fields["text"].choose()
 assert ui.model_fields["primary"].picker.isHidden() and ui.model_fields["text"].picker.isVisible()
 text_picker = ui.model_fields["text"].picker
 QTest.keyClick(text_picker.search, Qt.Key.Key_Down)
-assert text_picker.items.currentItem().data(Qt.ItemDataRole.UserRole) == "openai/gpt-6-luna"
+assert text_picker.items.currentItem().data(Qt.ItemDataRole.UserRole) == "openai/gpt-oss-120b"
 assert "geladen" not in text_picker.note.text()
 for scrollable in ui.dialog.findChildren(QAbstractScrollArea):
     assert scrollable.verticalScrollBar().sizeHint().width() == 0

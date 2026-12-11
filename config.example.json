@@ -17,7 +17,7 @@
   },
   "smoothing": {
     "api_key": "",
-    "model": "openai/gpt-6-luna"
+    "model": "openai/gpt-oss-120b"
   },
   "prompt_profiles": {
     "active": "default",

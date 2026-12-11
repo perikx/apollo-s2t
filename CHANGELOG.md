@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 - Use `microsoft/mai-transcribe-2.5` as the default speech model and `cohere/transcribe-2` as the default fallback.
 - Move a saved pair of the previous defaults to the new pair. Other model choices stay.
 - Send the personal vocabulary to MAI-Transcribe 2.5 as well.
+- Use `openai/gpt-oss-120b` as the default rewrite model for F9 and F10, with low reasoning and throughput-first routing. A saved `openai/gpt-6-luna` moves to it once.
 
 ### Privacy
 - Cohere has no Zero Data Retention endpoint, so requests to `cohere/transcribe-2` do not require one. Cohere can keep the audio and the transcript of a fallback recording. All other requests stay ZDR-only.

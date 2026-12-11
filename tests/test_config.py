@@ -31,7 +31,7 @@ def test_defaults_use_the_tested_models():
     cfg = default_config()
     assert cfg["openrouter_stt"]["model"] == "microsoft/mai-transcribe-2.5"
     assert cfg["openrouter_stt"]["fallback_model"] == "cohere/transcribe-2"
-    assert cfg["smoothing"]["model"] == "openai/gpt-6-luna"
+    assert cfg["smoothing"]["model"] == "openai/gpt-oss-120b"
 
 
 def test_custom_models_not_overwritten():
@@ -204,3 +204,10 @@ def test_a_choice_made_after_the_upgrade_is_kept(tmp_path, primary, fallback):
     reloaded, later = read_config(path)
     assert (reloaded["openrouter_stt"]["model"], reloaded["openrouter_stt"]["fallback_model"]) == (primary, fallback)
     assert notes == later == []
+
+
+def test_previous_rewrite_default_upgrades_once():
+    cfg, notes = normalize_config({"config_version": 2, "smoothing": {"model": "openai/gpt-6-luna"}})
+    assert cfg["smoothing"]["model"] == "openai/gpt-oss-120b" and len(notes) == 1
+    cfg["smoothing"]["model"] = "openai/gpt-6-luna"
+    assert normalize_config(cfg) == (cfg, [])

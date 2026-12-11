@@ -37,7 +37,8 @@ STT = {
 }
 # Rewrite models, best first. Prices come from the catalog.
 TEXT = {
-    "openai/gpt-6-luna": "Fast, faithful cleanup; best value",
+    "openai/gpt-oss-120b": "Fastest cleanup; can drop small words",
+    "openai/gpt-6-luna": "Faithful cleanup; slower on long text",
     "qwen/qwen3.8-flash": "Current inexpensive text editing",
     "z-ai/glm-5.3-flash": "Inexpensive alternative from Z.ai",
     "qwen/qwen3.7-flash": "Very inexpensive text editing",

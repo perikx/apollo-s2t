@@ -14,7 +14,7 @@ may still contain them. Apollo ignores such keys and removes them at the next sa
 ## Models and one API key
 
 The default speech model is `microsoft/mai-transcribe-2.5`; the rewrite model is
-`openai/gpt-6-luna`. Change `openrouter_stt.model` and `smoothing.model`
+`openai/gpt-oss-120b`. Change `openrouter_stt.model` and `smoothing.model`
 to pin other compatible OpenRouter models. `openrouter_stt.fallback_model` selects
 the fallback model. The default is `cohere/transcribe-2`, which comes from another vendor than
 MAI, so one vendor outage does not stop dictation. Use `null` to disable the fallback.
@@ -37,9 +37,10 @@ Model selection checked **2026-11-12**:
   model (checked 2026-12-11). It is the successor to MAI-Transcribe 2.
 - [Cohere Transcribe 2](https://openrouter.ai/cohere/transcribe-2) is the default fallback
   (checked 2026-12-11). It has no Zero Data Retention endpoint.
-- [GPT-6 Luna](https://openrouter.ai/openai/gpt-6-luna) is the default rewrite model. In
-  Apollo's tests it removed self-corrections more faithfully than Gemini 3.5 Flash Lite,
-  at similar latency and lower output cost.
+- [GPT-OSS 120B](https://openrouter.ai/openai/gpt-oss-120b) is the default rewrite model. On
+  2026-12-11 the median F9 cleanup of about 1000 characters took 0.5 s, against 2.9 s with
+  GPT-6 Luna. It can drop small words and German commas, and it costs more than Luna.
+- [GPT-6 Luna](https://openrouter.ai/openai/gpt-6-luna) remains a compatible alternative.
 - [Gemini 3.5 Flash Lite](https://openrouter.ai/google/gemini-3.5-flash-lite) remains a
   compatible alternative with low initial latency. It kept abandoned self-corrections in
   the test set, so it is no longer the default.
@@ -55,9 +56,9 @@ changing models.
 mixing. Set `"de"` or `"en"` to force a single language. `auto`/`multi` normalize to empty.
 Do not force German when you want entire English passages transcribed as English.
 
-F9 and F10 use fixed rewrite settings: minimal reasoning, temperature 0, at most
-4096 output tokens, a 20-second timeout and latency-first provider routing among Zero Data
-Retention endpoints.
+F9 and F10 use fixed rewrite settings: temperature 0, at most 4096 output tokens, a 20-second
+timeout and Zero Data Retention endpoints only. GPT-OSS 120B uses low reasoning and
+throughput-first provider routing. Other models use minimal reasoning and latency-first routing.
 Reasoning is not included in pasted output. An incomplete response falls back to the raw text.
 
 F9 is a corrector, not an editor. It always removes filler sounds and hesitations ("um", "ähm",
@@ -87,7 +88,7 @@ transcript. To prevent this, select another `openrouter_stt.fallback_model`, suc
 `nvidia/nemotron-3.5-transcribe`. If you require ZDR in your OpenRouter privacy settings,
 the Cohere fallback fails with HTTP 404.
 
-MAI-Transcribe 2.5 and GPT-6 Luna have Azure ZDR endpoints.
+MAI-Transcribe 2.5 and GPT-OSS 120B have ZDR endpoints.
 
 ZDR limits the model choice. These models have no ZDR endpoint and fail with HTTP 404 while
 ZDR is enforced: `google/gemini-3.5-transcribe`, `openai/gpt-transcribe`, `x-ai/grok-stt-1.0`,
@@ -324,7 +325,8 @@ apply instead. Your models, keys, hotkeys and profiles survive. A fallback of
 `microsoft/mai-transcribe-2` primary with a Nemotron 3.5 or MAI 1.5 fallback changes to the
 current defaults.
 
-Apollo makes these speech model changes one time. The `model_defaults` key records this. A pair
+A saved `openai/gpt-6-luna` rewrite model changes to `openai/gpt-oss-120b`.
+Apollo makes these model changes one time. The `model_defaults` key records this. A pair
 that you select afterwards stays.
 
 ## Personal vocabulary

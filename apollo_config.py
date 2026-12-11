@@ -12,7 +12,8 @@ DEFAULT_STT_MODEL = "microsoft/mai-transcribe-2.5"
 DEFAULT_STT_FALLBACK = "cohere/transcribe-2"
 PREVIOUS_STT_MODEL = "microsoft/mai-transcribe-2"
 PREVIOUS_STT_FALLBACKS = ("nvidia/nemotron-3.5-transcribe", "microsoft/mai-transcribe-1.5")
-DEFAULT_SMOOTHING_MODEL = "openai/gpt-6-luna"
+DEFAULT_SMOOTHING_MODEL = "openai/gpt-oss-120b"
+PREVIOUS_SMOOTHING_MODEL = "openai/gpt-6-luna"
 
 DEFAULTS = {
     "config_version": CONFIG_VERSION,
@@ -85,6 +86,9 @@ def normalize_config(raw):
     if upgrade_models and stt["fallback_model"] in PREVIOUS_STT_FALLBACKS[1:] and stt["model"] == DEFAULT_STT_MODEL:
         stt["fallback_model"] = DEFAULT_STT_FALLBACK
         notes.append("Changed the fallback model to Cohere Transcribe 2 (another vendor). Cohere has no Zero Data Retention endpoint.")
+    if upgrade_models and raw.get("smoothing", {}).get("model") == PREVIOUS_SMOOTHING_MODEL:
+        cfg["smoothing"]["model"] = DEFAULT_SMOOTHING_MODEL
+        notes.append("Changed the rewrite model to GPT-OSS 120B (faster).")
     cfg["config_version"] = CONFIG_VERSION
     cfg["model_defaults"] = MODEL_DEFAULTS_REVISION
     validate_config(cfg)

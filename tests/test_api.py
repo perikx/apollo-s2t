@@ -149,12 +149,20 @@ def test_rewrite_settings_are_bounded_and_latency_oriented(monkeypatch):
     assert api.smooth("raw", "instructions", SMOOTHING) == "Edited."
     body = post.call_args.kwargs["json"]
     assert body["model"] == DEFAULT_SMOOTHING_MODEL
-    assert body["reasoning"] == {"effort": "minimal", "exclude": True}
-    assert body["provider"]["sort"] == "latency"
+    assert body["reasoning"] == {"effort": "low", "exclude": True}
+    assert body["provider"]["sort"] == "throughput"
     assert body["provider"]["zdr"] is True
     assert body["temperature"] == 0  # a copy edit must not sample
     assert body["max_tokens"] == 4096
     assert post.call_args.kwargs["timeout"] == (5, 20)
+
+
+def test_other_rewrite_models_keep_minimal_reasoning_and_latency_routing(monkeypatch):
+    post, _ = respond(monkeypatch, {"choices": [{"finish_reason": "stop", "message": {"content": "ok"}}]})
+    api.smooth("raw", "instructions", dict(SMOOTHING, model="openai/gpt-6-luna"))
+    body = post.call_args.kwargs["json"]
+    assert body["reasoning"] == {"effort": "minimal", "exclude": True}
+    assert body["provider"] == {"sort": "latency", "zdr": True}
 
 
 @pytest.mark.parametrize("choice", [

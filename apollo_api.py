@@ -32,6 +32,7 @@ _http = requests.Session()
 _hedge_http = requests.Session()
 _http_lock = threading.Lock()
 _hedge_lock = threading.Lock()
+REWRITE_ROUTES = {"openai/gpt-oss-120b": ("throughput", "low")}
 STT_MODELS_WITHOUT_ZDR = frozenset({"cohere/transcribe-2"})
 STT_MODELS_WITH_PHRASE_LIST = frozenset({"microsoft/mai-transcribe-2.5", "microsoft/mai-transcribe-2"})
 _pool_lock = threading.Lock()
@@ -616,14 +617,15 @@ def transcribe_openrouter(wav_bytes, cfg, key, *, on_retry=None, on_fallback=Non
 
 
 def smooth(text, system_prompt, cfg):
+    sort, effort = REWRITE_ROUTES.get(cfg["model"], ("latency", "minimal"))
     body = {
         "model": cfg["model"],
         "temperature": 0,
         "max_tokens": REWRITE_MAX_TOKENS,
-        "provider": {"sort": "latency", "zdr": True},
+        "provider": {"sort": sort, "zdr": True},
         "messages": [{"role": "system", "content": system_prompt},
                      {"role": "user", "content": text}],
-        "reasoning": {"effort": "minimal", "exclude": True},
+        "reasoning": {"effort": effort, "exclude": True},
     }
     data = _post(REWRITE_URL, cfg["api_key"], body, REWRITE_TIMEOUT_SECONDS)
     try:
