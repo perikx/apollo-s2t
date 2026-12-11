@@ -3,7 +3,7 @@
 All notable changes to Apollo s2t are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-11
 
 ### Models
 - Use `microsoft/mai-transcribe-2.5` as the default speech model and `cohere/transcribe-2` as the default fallback.
