@@ -6,7 +6,6 @@ import time
 import pytest
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows desktop controls")
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import apollo
 
@@ -16,6 +15,7 @@ def shared(tmp_path_factory):
     import apollo_overlay
     import apollo_widgets
     patch = pytest.MonkeyPatch()
+    patch.setenv("QT_QPA_PLATFORM", "offscreen")
     patch.setattr(apollo, "BASE_DIR", str(tmp_path_factory.mktemp("overlay")))
     patch.setattr(apollo_widgets.ModelCatalog, "start", lambda self, reload=False: None)
     app = apollo.App({"beep": False, "smoothing": {"api_key": "test-key"}})
@@ -124,7 +124,7 @@ def test_key_check_that_crashes_frees_the_button(ui, monkeypatch):
     assert ui.api_button.isEnabled()
 
 
-def test_model_without_benchmarks_shows_no_placeholder_numbers():
+def test_model_without_benchmarks_shows_no_placeholder_numbers(shared):
     import apollo_models
     from PySide6.QtWidgets import QListWidget
     from apollo_widgets import ModelPicker
