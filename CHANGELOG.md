@@ -21,9 +21,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 - Ignore Apollo's own Ctrl+V in the hotkey hook, so a `v` or `ctrl` hotkey cannot swallow the paste.
 - Wait with an automatic update restart while a retry is pending or an Apollo window is open.
 - Save the dragged position of the floating logo.
-- Treat profile names that differ only in letter case as the same profile.
+- Treat profile names that differ only in letter case as the same profile. No save can overwrite another profile.
 - Keep the unsaved profile text when its save fails during a profile switch.
-- Let only the newest API key check save its key, and free the check button after any failure.
+- Let only the newest API key check save its key. Typing in the key field cancels a running check. Free the check button after any failure.
 - Say in setup when the Windows login start could not be changed.
 - Show no benchmark line for models without benchmark data.
 

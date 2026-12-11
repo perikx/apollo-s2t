@@ -386,6 +386,7 @@ class FloatingUI:
         self.api_input.setPlaceholderText(f"{t('Gespeichert')}: …{saved[-4:]}" if saved else
                                           t("Verwendet OPENROUTER_API_KEY") if api_key(cfg) else t("Kein Schlüssel gespeichert"))
         self.api_input.returnPressed.connect(self.save_api_key)
+        self.api_input.textChanged.connect(self.key_edited)
         row = QHBoxLayout(); row.addWidget(self.api_input, 1)
         self.api_button = button("Prüfen und speichern", self.save_api_key); row.addWidget(self.api_button); account.addLayout(row)
         self.api_status = label("", "muted", True); self.api_status.hide(); account.addWidget(self.api_status)
@@ -473,9 +474,8 @@ class FloatingUI:
         name = self.new_profile.text().strip()
         if not name: return
         try:
-            if name.casefold() in {p.casefold() for p in self.profile.options}: raise ValueError("Dieses Profil gibt es schon.")
             self.store_profile_text(self.profile.value)
-            self.app.save_profile(name, PROFILE_TEMPLATE)
+            self.app.save_profile(name, PROFILE_TEMPLATE, new=True)
             self.profile.options = {p:p for p in self.app.available_profiles()}
             self.profile.set_value(name); self.switch_profile(name); self.new_profile.clear()
             self.result.setObjectName("muted"); self.result.setText(t("Profil angelegt. Text eintragen und speichern."))
@@ -516,6 +516,9 @@ class FloatingUI:
             except RuntimeError:
                 pass  # the settings page closed while the check ran; the key is saved
         QTimer.singleShot(100, done)
+    def key_edited(self):
+        if self.api_button.isEnabled(): return
+        self.key_checks += 1; self.api_button.setEnabled(True); self.api_status.hide()
     def set_api_status(self, text, kind):
         self.api_status.setText(t(text)); self.api_status.setObjectName(kind); self.api_status.show()
         self.api_status.style().unpolish(self.api_status); self.api_status.style().polish(self.api_status)

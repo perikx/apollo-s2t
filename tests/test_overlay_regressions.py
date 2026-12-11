@@ -98,6 +98,21 @@ def test_newest_key_wins_over_a_slower_older_check(ui, app, monkeypatch):
     assert app.cfg["smoothing"]["api_key"] == "newer-key"
 
 
+def test_typing_during_a_key_check_cancels_that_check(ui, app, monkeypatch):
+    import apollo_overlay
+    from PySide6.QtTest import QTest
+    release = threading.Event()
+    monkeypatch.setattr(apollo_overlay, "check_key", lambda key: (release.wait(5), "")[1])
+    ui.open_page("settings")
+    before = app.cfg["smoothing"]["api_key"]
+    ui.api_input.setText("older-key"); ui.save_api_key()
+    QTest.keyClicks(ui.api_input, "x")
+    release.set()
+    events()
+    assert app.cfg["smoothing"]["api_key"] == before
+    assert ui.api_input.text() == "older-keyx" and ui.api_button.isEnabled()
+
+
 def test_key_check_that_crashes_frees_the_button(ui, monkeypatch):
     import apollo_overlay
     def broken(key):
