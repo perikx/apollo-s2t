@@ -324,6 +324,9 @@ apply instead. Your models, keys, hotkeys and profiles survive. A fallback of
 `microsoft/mai-transcribe-2` primary with a Nemotron 3.5 or MAI 1.5 fallback changes to the
 current defaults.
 
+Apollo makes these speech model changes one time. The `model_defaults` key records this. A pair
+that you select afterwards stays.
+
 ## Personal vocabulary
 
 Settings → Personal vocabulary stores up to 100 explicit phrases in

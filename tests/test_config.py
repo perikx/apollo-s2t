@@ -187,3 +187,20 @@ def test_scan_code_check_rejects_unknown_and_shared_keys():
     for keys in (["a", "c"], ["a", "none"]):
         with pytest.raises(ConfigError):
             scan_codes_of(keys, codes)
+
+
+@pytest.mark.parametrize("primary,fallback", [
+    ("microsoft/mai-transcribe-2", "nvidia/nemotron-3.5-transcribe"),
+    ("microsoft/mai-transcribe-2.5", "microsoft/mai-transcribe-1.5"),
+])
+def test_a_choice_made_after_the_upgrade_is_kept(tmp_path, primary, fallback):
+    path = tmp_path / "config.json"
+    path.write_text('{"config_version": 2, "openrouter_stt": {"model": "microsoft/mai-transcribe-2"}}')
+    cfg, notes = read_config(path)
+    assert notes
+    cfg["openrouter_stt"].update(model=primary, fallback_model=fallback)
+    saved, notes = normalize_config(cfg)
+    save_config(path, saved)
+    reloaded, later = read_config(path)
+    assert (reloaded["openrouter_stt"]["model"], reloaded["openrouter_stt"]["fallback_model"]) == (primary, fallback)
+    assert notes == later == []

@@ -40,7 +40,7 @@ backup.save_transcript("Das ist wichtig. Wirklich wichtig. Bitte behalte meine W
 
 def start(self, reload=False):
     self.started = True
-    speech = ["microsoft/mai-transcribe-2", "elevenlabs/scribe-v2", "google/gemini-3.5-transcribe",
+    speech = ["microsoft/mai-transcribe-2.5", "microsoft/mai-transcribe-2", "elevenlabs/scribe-v2", "google/gemini-3.5-transcribe",
               "microsoft/mai-transcribe-1.5", "mistralai/voxtral-small-24b-2507-stt",
               "nvidia/nemotron-3.5-transcribe", "x-ai/grok-stt-1.0", "openai/whisper-1"]
     self.data = {"transcription": {m: {"name": m, "price": ("audio", apollo_models.STT[m][3])} for m in speech},
@@ -170,7 +170,7 @@ selectable = [picker.items.item(i) for i in range(picker.items.count()) if picke
 MORE = Qt.ItemDataRole.UserRole + 2
 listed = lambda: [picker.items.item(i).data(Qt.ItemDataRole.UserRole) for i in range(picker.items.count()) if not picker.items.item(i).data(MORE)]
 # Ranked models first, in ranking order; the unranked one hides behind "Show all models".
-assert listed() == [None, "microsoft/mai-transcribe-2", "elevenlabs/scribe-v2", "google/gemini-3.5-transcribe",
+assert listed() == [None, "microsoft/mai-transcribe-2.5", "microsoft/mai-transcribe-2", "elevenlabs/scribe-v2", "google/gemini-3.5-transcribe",
                     "microsoft/mai-transcribe-1.5", "mistralai/voxtral-small-24b-2507-stt",
                     "nvidia/nemotron-3.5-transcribe", "x-ai/grok-stt-1.0", "openai/whisper-1"]
 more = [picker.items.item(i) for i in range(picker.items.count()) if picker.items.item(i).data(MORE)]
