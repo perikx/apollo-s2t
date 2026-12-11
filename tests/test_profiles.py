@@ -46,3 +46,13 @@ def test_app_reads_and_saves_profile_text(app):
     app.save_profile("client", "<!-- note -->\nClient project")
     assert "client" in app.available_profiles()
     assert app.profile_text("client") == "<!-- note -->\nClient project\n"
+
+
+def test_profile_save_never_overwrites_another_profile(tmp_path):
+    apollo.write_profile("MyProj", "IMPORTANT", str(tmp_path))
+    for name, new in (("myproj", False), ("MYPROJ", True), ("MyProj", True)):
+        with pytest.raises(ConfigError):
+            apollo.write_profile(name, "TEMPLATE", str(tmp_path), new)
+    assert (tmp_path / "prompts" / "MyProj.md").read_text(encoding="utf-8") == "IMPORTANT\n"
+    apollo.write_profile("MyProj", "EDITED", str(tmp_path))
+    assert (tmp_path / "prompts" / "MyProj.md").read_text(encoding="utf-8") == "EDITED\n"

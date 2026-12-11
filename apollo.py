@@ -222,7 +222,7 @@ def load_profile_text(cfg, base_dir=None):
 PROFILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}")
 
 
-def write_profile(name, text, base_dir=None):
+def write_profile(name, text, base_dir=None, new=False):
     """Save prompts/<name>.md next to Apollo. The first save copies the bundled profiles there,
     because a prompts folder next to Apollo hides the bundled ones."""
     if not PROFILE_NAME.fullmatch(name or "") or name.endswith("."):
@@ -235,6 +235,10 @@ def write_profile(name, text, base_dir=None):
             for item in os.listdir(bundled):
                 if item.endswith(".md"):
                     shutil.copyfile(os.path.join(bundled, item), os.path.join(directory, item))
+    existing = {item[:-3].casefold(): item[:-3] for item in os.listdir(directory) if item.endswith(".md")}
+    match = existing.get(name.casefold())
+    if match is not None and (new or match != name):
+        raise ConfigError("Dieses Profil gibt es schon.")
     path = os.path.join(directory, name + ".md")
     temporary = path + ".tmp"
     with open(temporary, "w", encoding="utf-8", newline="\n") as handle:
@@ -873,8 +877,8 @@ class App:
         except OSError:
             return ""
 
-    def save_profile(self, name, text):
-        write_profile(name, text, self.base_dir)
+    def save_profile(self, name, text, new=False):
+        write_profile(name, text, self.base_dir, new)
 
     def prune_recovery(self):
         try:
